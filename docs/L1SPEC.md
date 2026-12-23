@@ -1,6 +1,6 @@
 # AgentDesk — L1 Specification
 
-**Version:** 2.0 · **Date:** 23 December 2026 · **Status:** In Progress
+**Version:** 2.2 · **Date:** 23 December 2026 · **Status:** In Progress
 **Purpose:** Define how AgentDesk is built: architecture, data model, API, MCP tools, algorithms and tests.
 **Source of truth:** `L0_SPEC.md` v0.1. 
 **Technical stack:** Python 3.11+, FastAPI, official MCP Python SDK v2, Pydantic v2, SQLAlchemy 2, PostgreSQL, Jinja2 + Alpine.js + Tailwind CSS, pytest.
@@ -82,7 +82,7 @@
 | Real-time dashboard | Browser polling of the REST API every 3 s | Meets NFR-02 (~5 s) with nothing to break on stage | WebSockets, SSE |
 | Audit rendering | Playwright for Python (Chromium) | Works reliably in a container | Serverless Chromium |
 | HTML / robots parsing | `selectolax` or BeautifulSoup; `protego` (robots.txt); `httpx` | Mature | — |
-| Fallback chat | LLM API with native tool calling; tools loaded through the MCP Python client from our own endpoint. Provider set by `CHAT_PROVIDER` (default OpenAI) | Exercises the real endpoint; no agent framework needed for one model and four tools | LangChain / LangGraph: no multi-step orchestration to justify them |
+| Fallback chat | LLM API with native tool calling; tools loaded through the MCP Python client from our own endpoint (implemented with the SDK's `mcp.client.Client`, verified by TC-71). Provider set by `CHAT_PROVIDER` (default OpenAI; `openai` is the only provider implemented, any other value makes the chat answer `TEMPORARILY_UNAVAILABLE`) | Exercises the real endpoint; no agent framework needed for one model and four tools | LangChain / LangGraph: no multi-step orchestration to justify them |
 | Testing | pytest, pytest-asyncio, httpx `AsyncClient`, Playwright (e2e), real PostgreSQL | Concurrency and constraints cannot be shown with mocks | SQLite in tests |
 | Deployment | One Docker image on a container host with HTTPS (Render, Railway or Fly.io) + managed PostgreSQL in the same region | Long-lived process suits Playwright and the MCP app; public HTTPS (NFR-05) | Serverless (Chromium and ASGI lifespans are awkward) |
 | Monitoring | Structured JSON logs (`structlog`), `agent_events` table, `GET /health` | NFR-07 | APM suite |
@@ -123,7 +123,7 @@ flowchart LR
 
 | Layer | Package | Rule |
 |---|---|---|
-| Adapters | `app/web` (pages), `app/api` (REST), `app/mcp` (tools) | Authenticate, validate, call one service, format. No business rules. |
+| Adapters | `app/web` (pages), `app/api` (REST), `backend/mcp/agentdesk_mcp` (MCP gateway and tools) | Authenticate, validate, call one service, format. No business rules. |
 | Services | `app/services` | Use cases; own transactions; no FastAPI imports |
 | Domain | `app/domain` | Pure functions: pricing, stay rules, money, codes, fingerprints, audit checks |
 | Data | `app/db` | SQLAlchemy models, session |
@@ -141,7 +141,7 @@ flowchart LR
 
 **MCP endpoint structure (GEN-05, L0 §14 Q2).** `https://{host}/mcp/{slug}`: one address per business, path-based (no wildcard DNS needed). Stateless Streamable HTTP with JSON responses. No authentication in the MVP: the tools do what a public booking form does; protection is rate limiting, validation and verified lookups. The endpoint never returns HTTP 401 (Claude would start a sign-in flow).
 
-Implementation (verified against `mcp` 2.4): one `MCPServer` app (`stateless_http=True`, `json_response=True`) serves every business. An ASGI gateway in `backend/mcp/agentdesk_mcp/server.py` matches `/mcp/{slug}`, returns 404 for an unknown or unpublished business, and passes the business to the tools in request headers. Both the stateless protocol revision `2026-07-28` and older `initialize`-based clients are served on the same URL. Because one server serves all businesses, tool descriptions are worded generically ("this business", "the offering") instead of naming the business. Still to verify on the team's own account: Claude connecting as a custom connector with "No sign-in".
+Implementation (verified against `mcp` 2.4): one `MCPServer` app (`stateless_http=True`, `json_response=True`) serves every business. An ASGI gateway in `backend/mcp/agentdesk_mcp/server.py` matches `/mcp/{slug}`, returns 404 for an unknown or unpublished business, and passes the business to the tools in request headers. Both the stateless protocol revision `2026-07-28` and older `initialize`-based clients are served on the same URL. Because one server serves all businesses, tool descriptions are worded generically ("this business", "the offering") instead of naming the business. The server class `AgentDeskServer` (a subclass of the SDK's `MCPServer`, in `tools.py`) checks every call before a tool runs (§8) and is built by `build_server()`. The server advertises the `tools` capability only, with `listChanged: false`: the tool list is fixed when the server is built, so `subscriptions/listen` is not served (`subscriptions=False`). It has no prompts and no resources, so `prompts/*`, `resources/*` and `subscriptions/listen` answer JSON-RPC `-32601` (method not found). The fallback chat (`backend/app/services/chat.py`) is itself an MCP client of this endpoint: for each chat request it opens one session with the SDK's `Client` over Streamable HTTP, negotiates the protocol, lists the tools, calls them, and closes the session; it never calls the booking services directly. AgentDesk contains no internal agents and no agent-to-agent communication: external assistants are MCP clients of this one server. Still to verify on the team's own account: Claude connecting as a custom connector with "No sign-in".
 
 **Security boundaries.** Public: website, agent-ready files, MCP tools, `/health`. Session-protected: dashboard and owner API. Admin-only: demo reset. Outbound: only the audit fetcher, behind an SSRF guard (§14).
 
@@ -240,7 +240,7 @@ JSON, `snake_case`, dates `YYYY-MM-DD`, money as major-unit numbers. Errors: `{ 
 | `POST /api/public/businesses/{slug}/bookings` | Create booking, channel `website` | Public, rate limited | UC-10 | Should |
 | `POST /api/public/businesses/{slug}/bookings/lookup` | Retrieve by code + contact | Public, rate limited | UC-08 | Should |
 | `POST /api/admin/demo/reset` | Wipe and reseed | Admin | UC-13 | Must |
-| `POST /api/demo/chat` | Fallback chat (returns the reply and the tool calls) | Session | NFR-01 | Must |
+| `POST /api/demo/chat` | Fallback chat (returns the reply and the tool calls). 404 `NOT_FOUND` for an unknown business or one without AgentDesk enabled; 503 `TEMPORARILY_UNAVAILABLE` when the MCP endpoint cannot be reached or answers with an error, when no LLM key is set, or when `CHAT_PROVIDER` is not supported | Session | NFR-01 | Must |
 | `GET /health` | Liveness + database | Public | NFR-07 | Must |
 
 Public search and booking bodies take `check_in`/`check_out` for `date_range` businesses and `date` / `slot_start` for `time_slot` businesses; the wrong set for the business's mode is a `VALIDATION_ERROR`.
@@ -253,7 +253,9 @@ Validation: one Pydantic model per body, unknown fields rejected. Public booking
 
 Tool names are identical for every vertical (GEN-03); labels in descriptions come from the vertical template. The `date_range` schemas are below. For `time_slot` businesses `search_availability` takes `date` (and optionally `offering_id`) and returns each service with its price and free `slots[]`; `create_booking` takes `slot_start` (exactly as returned) instead of `check_in`/`check_out`; the booking result carries `slot_start`, `slot_end` and `duration_minutes` instead of the stay dates. Because one server serves every business, the published schemas list both sets of fields as optional and the booking engine enforces the set that matches the business's mode (`VALIDATION_ERROR` otherwise). Required in the schema: `party_size` for search; `offering_id`, `party_size`, `expected_total`, `customer`, `customer_confirmed` for booking.
 
-Every result has a short text summary followed by the same data as JSON, and structured content matching the output model. Tool errors use `isError: true` with a message written as an instruction to the agent plus `{ "error": { "code", "message", "retryable", "details" } }`.
+Every result has a short text summary followed by the same data as JSON, and structured content matching the output model. Tool errors use `isError: true` with a message written as an instruction to the agent plus `{ "error": { "code", "message", "retryable", "details" } }`. The `message` is the instruction; there is no separate instruction field.
+
+**Strict input.** Every published input schema has `additionalProperties: false`. Before a tool runs, the server refuses with `VALIDATION_ERROR`: an argument the tool does not define; a boolean argument that is not a JSON boolean (`"yes"`, `"true"`, `"1"`, `1` and `null` are refused); and a missing, mistyped or out-of-range argument. `details.issues` lists `{ path, message }` for each problem, without the submitted values. A call to a tool that does not exist (including `cancel_booking` while its flag is off) is also a `VALIDATION_ERROR`, with `details.reason = "unknown_tool"` and `details.available_tools`. One leniency is kept for assistants that send an object as a JSON string: `customer` may arrive as such a string.
 
 | Tool | Purpose | Read-only | Use case | Priority |
 |---|---|---|---|---|
@@ -334,7 +336,7 @@ Description (carries BR-16): "Create a confirmed booking at {name}. Only call th
       "description": "Lead guest. Provide an email or a phone number, or both."
     },
     "special_requests":   { "type": "string", "maxLength": 500 },
-    "customer_confirmed": { "type": "boolean", "description": "true only after the customer explicitly confirmed room type, dates and total price." }
+    "customer_confirmed": { "type": "boolean", "description": "The JSON boolean true, only after the customer explicitly confirmed room type, dates and total price. Strings and numbers are refused." }
   },
   "additionalProperties": false
 }
@@ -348,19 +350,19 @@ Example failure: `PRICE_CHANGED` — "The price changed since your search. The t
 ### 8.4 `get_booking` and `cancel_booking`
 
 `get_booking` input: `{ "confirmation_code": str, "contact": str }` (the email or phone given when booking). Output: `{ "booking": Booking }`. Unknown code and wrong contact return the identical error `BOOKING_NOT_FOUND`.
-`cancel_booking` input adds `customer_confirmed: true`; refuses with `CANCELLATION_NOT_ALLOWED` after the free-cancellation deadline.
+`cancel_booking` input adds `customer_confirmed` (JSON boolean `true`, as for `create_booking`); refuses with `CANCELLATION_NOT_ALLOWED` after the free-cancellation deadline.
 
 ### 8.5 Error codes (shared by MCP and REST)
 
-`VALIDATION_ERROR`, `CONFIRMATION_REQUIRED`, `INVALID_DATES` (past check-in, check-out not after check-in, stay too long), `OFFERING_NOT_FOUND`, `CAPACITY_EXCEEDED`, `NO_AVAILABILITY`, `PRICE_CHANGED`, `BOOKING_NOT_FOUND`, `CANCELLATION_NOT_ALLOWED`, `RATE_LIMITED` (retryable), `TEMPORARILY_UNAVAILABLE` (retryable), `INTERNAL_ERROR`.
+`VALIDATION_ERROR` (invalid, unknown or missing arguments; unknown tool), `CONFIRMATION_REQUIRED` (`customer_confirmed` is `false`), `INVALID_DATES` (past check-in, check-out not after check-in, stay too long), `OFFERING_NOT_FOUND`, `CAPACITY_EXCEEDED`, `NO_AVAILABILITY`, `PRICE_CHANGED`, `BOOKING_NOT_FOUND`, `CANCELLATION_NOT_ALLOWED`, `RATE_LIMITED` (retryable), `TEMPORARILY_UNAVAILABLE` (retryable), `INTERNAL_ERROR`.
 
 ### 8.6 Tracking and attribution
 
-One `agent_events` row per tool call: tool, status, error code, duration, agent name and a summary of non-personal arguments (dates, offering, party size, total). Never the guest's name, contact or special requests. Agent name comes from the MCP client's declared name, else the `User-Agent`, mapped to "Claude", "ChatGPT", etc., else "Unknown agent". Every booking through this endpoint has `channel = 'ai_agent'`, set by the adapter, never by the caller (BR-11).
+One `agent_events` row per tool call: tool, status, error code, duration, agent name and a summary of non-personal arguments (dates, offering, party size, total). Never the guest's name, contact or special requests. A call refused before a tool runs (unknown tool, invalid or unknown arguments) also writes one row: `status = error`, the error code, and a summary of `{ "rejected": "invalid_arguments", "fields": [...] }` (field names only) or `{ "rejected": "unknown_tool" }`. A tool or argument name that is not a plain identifier of at most 64 characters is stored as `(invalid name)`. A request for an unknown or unpublished business is refused by the gateway with HTTP 404 and is not logged, because there is no business to attribute it to. Agent name comes from the MCP client's declared name, else the `User-Agent`, mapped to "Claude", "ChatGPT", etc., else "Unknown agent". Every booking through this endpoint has `channel = 'ai_agent'`, set by the adapter, never by the caller (BR-11).
 
 ### 8.7 Rate limits (BR-19)
 
-Per business per client address, 60-second windows: all tools 120; `create_booking` 10; `get_booking` 20; 5 failed lookups of one code lock that code for 15 minutes. Assistants share outbound addresses, so limits are generous and bound abuse rather than identify abusers.
+Per business per client address, 60-second windows: all tools 120 (calls refused before a tool runs count too); `create_booking` 10; `get_booking` 20; 5 failed lookups of one code lock that code for 15 minutes. Assistants share outbound addresses, so limits are generous and bound abuse rather than identify abusers.
 
 ---
 
@@ -617,6 +619,16 @@ pytest, tests written first. Real PostgreSQL (`TEST_DATABASE_URL`); the database
 | TC-55 | Owner sets units for a date range; below booked; invalid input | Units changed; 409 below booked; invalid input refused | UC-02, BR-07 |
 | TC-56 | `GET /health` | Status, database and version | NFR-07 |
 | TC-57 | Unknown business on public routes; Arabic file for an English-only business | 404 | GEN-05, BR-21 |
+| TC-58 | `customer_confirmed` as `true`, `false`, `"yes"`, `"true"`, `"1"`, `1`, `null`, missing (MCP, website API, `cancel_booking`) | Only `true` books; `false` is `CONFIRMATION_REQUIRED`; the rest `VALIDATION_ERROR`; nothing written | BR-16 |
+| TC-59 | Invalid tool arguments | L1 §8 error format with `details.issues`; no validator text or submitted value; business error codes unchanged | UC-06, UC-07 |
+| TC-60 | Successful, invalid and unknown-tool calls | Exactly one event each; no personal data; stays inside the business; counts towards the rate limit | NFR-07, BR-17, BR-19 |
+| TC-61 | Unknown argument on every tool; unknown tools; `cancel_booking` flag on and off | Refused; schemas carry `additionalProperties: false`; owner and admin operations unreachable | BR-11, NFR-04, UC-09 |
+| TC-62 | Server capabilities | `tools` only; `prompts/*` and `resources/*` are not served | L1 §5 (no L0 ID) |
+| TC-63 | Fallback chat for an unknown or unpublished business; MCP endpoint unreachable or failing | 404 `NOT_FOUND`; 503 `TEMPORARILY_UNAVAILABLE`; never 500 | NFR-01 |
+| TC-64 | `CHAT_PROVIDER` | `openai` used; another value refused | NFR-01 |
+| TC-65 | Official MCP Python client SDK over real HTTP | Negotiates, lists four tools, searches, books, is refused on another business | G1 (mechanism), GEN-05 |
+| TC-71 | Fallback chat as an MCP client (SDK `Client`, scripted LLM, live local server) | Negotiates `2026-07-28`; tools discovered, not hard-coded; several tools in one conversation; tool errors given to the LLM; 404 / 503 on unknown business, unreachable server, timeout; session closed on every path; businesses isolated | L1 §4, NFR-01 |
+| TC-72 | Capability advertisement | `initialize` and the SDK client report `{"tools": {"listChanged": false}}` in both protocol generations; nothing else served | L1 §5 (no L0 ID) |
 
 **TC-42, the demo script.** (1) Reset; audit with AgentDesk off → 28. (2) Enable AgentDesk. (3) New audit → 92. (4) Read `agent.json`, find the MCP endpoint, connect an MCP client. (5) `get_business_information` → Sandstone, 4 room types. (6) `search_availability` 15–18 Jan, 4 guests → Family Room, 2,550. (7) `create_booking` without confirmation is refused. (8) `create_booking` with `customer_confirmed` and `expected_total: 2550` → confirmed. (9) Code matches `SBH-XXXXXX`; `get_booking` works only with the right contact. (10) Dashboard shows the AI booking within 5 s. (11) Commission saved for it is AED 459.
 
@@ -637,7 +649,7 @@ pytest, tests written first. Real PostgreSQL (`TEST_DATABASE_URL`); the database
 
 ```text
 AgentDesk/
-├── docs/                          L0_SPEC.md, L1SPEC.md, TDD.md, TRACE.md
+├── docs/                          L0_SPEC.md, L1SPEC.md, TDD.md, TRACE.md, review and deployment notes
 ├── frontend/
 │   ├── templates/                 Jinja2: base, login, index, dashboard/, site/
 │   └── static/app.js              fetch helper (CSRF header, errors)
@@ -651,7 +663,7 @@ AgentDesk/
 │   │   │                          analytics, rate_limit, seed, auth, chat
 │   │   ├── api/                   deps.py (guards, CSRF), routes.py (REST API)
 │   │   └── web/pages.py           Page routes, demo website, agent-ready files
-│   ├── mcp/agentdesk_mcp/         server.py (MCPServer + gateway), tools.py
+│   ├── mcp/agentdesk_mcp/         server.py (gateway), tools.py (AgentDeskServer, build_server, tools)
 │   ├── alembic/                   Migrations
 │   ├── scripts/seed.py
 │   ├── tests/                     pytest suite (real PostgreSQL)
@@ -709,7 +721,7 @@ Second vertical (UC-14): Marina Smile Dental Clinic (`marina-smile-dental-clinic
 | BR-13 | Date, stay, capacity rules | §9 validation | `domain/stay_rules` | Tools | TC-05 | Must |
 | BR-14 | Commission saved | Integer formula on read | `services/analytics` | Summary | TC-03, TC-25 | Must |
 | BR-15 | Business currency | `CHECK`; `format_money` | `domain/money` | — | TC-01 | Must |
-| BR-16 | Agent must confirm | Description, `customer_confirmed`, `expected_total` | `mcp/tools` | `create_booking` | TC-33, TC-34 | Must |
+| BR-16 | Agent must confirm | Description, `customer_confirmed`, `expected_total` | `mcp/tools` | `create_booking` | TC-33, TC-34, TC-58 | Must |
 | BR-17 | Minimal guest data | `guests`; not logged | `services/events` | — | TC-37 | Must |
 | BR-18 | Lookup needs code + contact | §9 | `services/booking` | `get_booking` | TC-18 | Must |
 | BR-19 | Rate limiting | PostgreSQL counters | `services/rate_limit` | Tools | TC-29 | Must |
@@ -720,13 +732,13 @@ Second vertical (UC-14): Marina Smile Dental Clinic (`marina-smile-dental-clinic
 | GEN-03 | Same tool names | §8 | `mcp/tools` | Tools | TC-33, TC-39 | Must |
 | GEN-04 | Labels from template | Snapshot `labels` | `domain/verticals` | — | TC-39 | Must |
 | GEN-05 | Business id in agent endpoint | `/mcp/{slug}` | `mcp/server` | — | TC-38, TC-57 | Must |
-| NFR-01 | Demo reliability | Fallback chat, backup video, reset, rehearsals | `web/demo` | Chat | TC-40, AC-006 | Must |
+| NFR-01 | Demo reliability | Fallback chat, backup video, reset, rehearsals | `services/chat` | Chat | TC-40, TC-63, TC-64, TC-71, AC-006 | Must |
 | NFR-02 | Speed | No LLM or cache in tool path; 3 s polling | — | — | TC-42 | Must |
 | NFR-03 | Correctness | Constraints; analytics on read | — | — | TC-14, TC-19, TC-25 | Must |
 | NFR-04 | Security | §14 | `services/auth` | — | TC-28, TC-30 | Must |
 | NFR-05 | Public HTTPS | Container host | Deployment | — | Day 1 check | Must |
 | NFR-06 | Usability, mobile | Plain labels; responsive site | `templates` | — | TC-41 | Must |
-| NFR-07 | Observability | `agent_events`, JSON logs, `/health` | `services/events` | — | TC-37, TC-56 | Must |
+| NFR-07 | Observability | `agent_events`, JSON logs, `/health` | `services/events`, `mcp/tools` | — | TC-37, TC-56, TC-60 | Must |
 | NFR-08 | Resettable | Reset endpoint | `services/seed` | — | TC-27 | Must |
 
 **Additions beyond L0 (technical decisions, each serving an L0 ID):** `expected_total` and `customer_confirmed` on `create_booking` (BR-06, BR-16); `quantity` (BR-08); `accounts`, `websites`, `account_members` tables (multi-customer model requested for the SaaS; MVP seeds one account); `is_simulated` flag (UC-13); SSRF guard (NFR-04); `agent.json` (BR-01, G4).
@@ -735,7 +747,9 @@ Second vertical (UC-14): Marina Smile Dental Clinic (`marina-smile-dental-clinic
 
 - L0 lists agency accounts, billing and subscriptions as Won't (MVP). They are modelled (`accounts.type`, `accounts.plan`, memberships) but not built. Confirm this is the intended boundary.
 - Primary demo client: Claude (custom connector, no sign-in, all plans). ChatGPT write tools are confirmed only for Business/Enterprise workspaces. Verify on Day 1.
-- The MCP Python SDK behaviour in §5 was verified against `mcp` 2.4 during implementation (per-business routing, both protocol generations, custom tool results).
+- The MCP Python SDK behaviour in §5 was verified against `mcp` 2.4 during implementation (per-business routing, both protocol generations, custom tool results). `AgentDeskServer` relies on two SDK internals (`_tool_manager` to publish strict schemas, the low-level handler table to drop the unused prompt and resource methods); TC-61, TC-62 and TC-72 fail if an SDK upgrade changes them. The fallback chat uses only the SDK's public client API (`mcp.client.Client`, `streamable_http_client`) and `httpx2`, the HTTP library the SDK itself requires.
+- **Deviation from §4 closed (23 December 2026).** The fallback chat used to send JSON-RPC over `httpx`; it now loads and calls its tools through the MCP Python client SDK as §4 requires (TC-71). The requirement was not changed.
+- An identical booking sent through the website and through an agent creates two bookings, because the idempotency fingerprint includes the channel (§9). Confirm whether that is intended.
 - Hosting provider and region, and the LLM provider/key for the fallback chat, are the team's choice.
 - Taxes and fees are not modelled; totals are the amount due at the property. L0 is silent.
 - Seed details invented by L1 (address, phone, room counts, the clinic and its services) and Arabic copy need confirmation; Arabic needs a native review.

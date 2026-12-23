@@ -10,7 +10,6 @@ import json
 import re
 
 import anyio
-from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from sqlalchemy import select
 
@@ -18,16 +17,14 @@ from app import models as m
 from app.config import get_settings
 from app.db import SessionLocal
 
-from .tools import INSTRUCTIONS, register_tools
+from .tools import build_server
 
 PATH = re.compile(r"^/mcp/([a-z0-9][a-z0-9-]{1,62})/?$")
 CORS = [(b"access-control-allow-origin", b"*"), (b"access-control-allow-methods", b"POST, OPTIONS"),
         (b"access-control-allow-headers", b"*"), (b"access-control-max-age", b"86400")]
 MAX_BODY = 65_536
 
-mcp_server = MCPServer("agentdesk", title="AgentDesk booking desk", instructions=INSTRUCTIONS,
-                       version=get_settings().app_version)
-register_tools(mcp_server)
+mcp_server = build_server()
 _inner = mcp_server.streamable_http_app(
     streamable_http_path="/", json_response=True, stateless_http=True, max_request_body_size=MAX_BODY,
     transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))

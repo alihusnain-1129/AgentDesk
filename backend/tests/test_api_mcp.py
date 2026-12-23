@@ -243,19 +243,15 @@ def test_health(client):
 
 
 # ---- fallback chat ----
-def test_tc40_fallback_chat_books_through_the_mcp_endpoint(client, business):
-    biz_id, slug, _, _ = business
+def test_tc40_fallback_chat_books_through_the_mcp_endpoint(server):
+    biz_id, slug, _, _ = make_business()
     script = iter([
         {"content": None, "tool_calls": [{"id": "1", "name": "search_availability", "arguments": STAY}]},
         {"content": None, "tool_calls": [{"id": "2", "name": "create_booking", "arguments": BOOK}]},
         {"content": "Your booking is confirmed.", "tool_calls": []}])
-
-    class Local:  # routes the chat's HTTP calls to the in-process app
-        def post(self, url, json, headers):
-            return client.post(url.split("8765", 1)[1], json=json, headers=headers)
-
+    # the chat connects to the live server's MCP endpoint with the MCP client SDK; only the LLM is scripted
     result = chat.run_chat(slug, [{"role": "user", "content": "Book a family room"}],
-                           llm=lambda messages, tools: next(script), http_client=Local())
+                           llm=lambda messages, tools: next(script))
     assert result["reply"] == "Your booking is confirmed."
     assert [t["name"] for t in result["tool_calls"]] == ["search_availability", "create_booking"]
     with SessionLocal() as s:

@@ -3,7 +3,7 @@ import uuid
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 
 date_type = date  # `date` is also a field name below
@@ -123,7 +123,7 @@ class BookingRequest(Strict):
     expected_total: float = Field(ge=0)
     customer: Customer
     special_requests: str | None = Field(None, max_length=500)
-    customer_confirmed: bool
+    customer_confirmed: StrictBool  # only the JSON boolean; "yes" or 1 is refused (BR-16)
 
 
 class Lookup(Strict):

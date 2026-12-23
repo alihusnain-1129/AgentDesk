@@ -11,7 +11,8 @@ not approved yet (see `docs/STAGING_VALIDATION.md`).
 - **Bookings for two kinds of business:** stays (hotel: check-in and check-out) and appointments (clinic,
   salon: a time slot). When nothing is free, the search returns the nearest alternatives.
 - **MCP endpoint per business** at `/mcp/{slug}` with the tools `get_business_information`,
-  `search_availability`, `create_booking`, `get_booking` and the optional `cancel_booking`.
+  `search_availability`, `create_booking`, `get_booking` and the optional `cancel_booking`
+  (see "MCP server" below).
 - **Agent-readable files** for each business: `llms.txt`, Markdown (English and Arabic), `agent.json` and
   JSON-LD on the hosted website.
 - **Hosted website** at `/sites/{slug}` with a booking page at `/sites/{slug}/book`.
@@ -21,6 +22,46 @@ not approved yet (see `docs/STAGING_VALIDATION.md`).
 
 The REST API and the MCP tools call the same services in `backend/app/services/`; neither contains
 booking or pricing logic of its own.
+
+## MCP server
+
+```text
+External AI assistant (Claude, ChatGPT) = MCP client
+  -> POST /mcp/{slug}        gateway: finds the published business, 404 otherwise
+  -> MCP tools               backend/mcp/agentdesk_mcp/tools.py
+  -> application services    backend/app/services/
+  -> PostgreSQL
+```
+
+AgentDesk exposes tools to external assistants. It contains no agents of its own and no agent-to-agent
+communication. One stateless Streamable HTTP server serves every business; `{slug}` selects the business.
+The endpoint has no sign-in and is live only while "Enable AgentDesk" is on. It advertises the `tools`
+capability only, with `listChanged: false` (the tool list is fixed while the server runs).
+
+| Tool | Does | Writes |
+|---|---|---|
+| `get_business_information` | Description, contact, offerings with prices and capacity, policies | No |
+| `search_availability` | Live availability and total price; nearest alternatives when sold out | No |
+| `create_booking` | Confirmed pay-at-property booking, channel `ai_agent` | Yes |
+| `get_booking` | Booking by confirmation code plus the email or phone used to book | No |
+| `cancel_booking` | Cancel within the free period. Only with `ENABLE_CANCEL_BOOKING_TOOL=true` | Yes |
+
+Owner and admin operations (prices, settings, demo reset) are not tools and cannot be reached through MCP.
+
+**Booking confirmation.** `create_booking` needs `customer_confirmed` as the JSON boolean `true` and the
+`expected_total` the customer agreed to. `false` is answered with `CONFIRMATION_REQUIRED`. A string or number
+(`"yes"`, `"true"`, `1`) is refused. If the price or availability changed, the booking is refused with
+`PRICE_CHANGED` or `NO_AVAILABILITY`. Repeating the same request returns the same booking.
+
+**Errors.** A tool error has `isError: true` and a text that is an instruction for the assistant, followed by
+
+```json
+{"error": {"code": "VALIDATION_ERROR", "message": "...", "retryable": false, "details": {"issues": [{"path": "party_size", "message": "Field required."}]}}}
+```
+
+Unknown arguments, wrong types, missing fields and unknown tools all give `VALIDATION_ERROR`. Every call,
+refused ones included, is recorded once in `agent_events` without guest data. An unknown or unpublished
+business gets HTTP 404 (never 401).
 
 ## Technical stack
 
@@ -101,7 +142,10 @@ pytest                 # needs TEST_DATABASE_URL pointing at a disposable databa
 ```
 
 The test cases are specified in `docs/TDD.md`. Run one pytest session at a time: the suite uses one test
-database and a live server on port 8765.
+database and a live server on port 8765. The MCP input, error, event and fallback-chat rules are in
+`tests/test_mcp_hardening.py` (`pytest tests/test_mcp_hardening.py`); the fallback chat as an MCP client and
+the advertised capabilities are in `tests/test_chat_mcp_client.py`. No test calls a real LLM or a real
+Claude or ChatGPT connector.
 
 ## Try the API with Postman
 
@@ -118,13 +162,39 @@ booking API, error examples, owner API, published files, MCP calls and demo admi
 
 ## Connecting an AI assistant
 
-1. Deploy to a public HTTPS URL and set `APP_URL`.
-2. In the dashboard open Agent-ready and click "Enable AgentDesk".
-3. In Claude: Settings → Connectors → Add custom connector → paste
-   `https://<host>/mcp/sandstone-boutique-hotel` → choose "No sign-in".
+Neither connection below has been tested: both need a public deployment. Results and the test scenarios
+are kept in `docs/STAGING_VALIDATION.md`, sections 10 to 12.
 
-This step has not been tested yet, because it needs a public deployment. The fallback chat (`/demo/chat`)
-uses the same MCP tools and needs `OPENAI_API_KEY`.
+**Endpoint.** `{APP_URL}/mcp/{business-slug}`, for example `https://<host>/mcp/sandstone-boutique-hotel`.
+Streamable HTTP, stateless, no sign-in. Requirements: a public HTTPS address (assistants connect from
+their own servers and cannot reach `localhost`), `APP_URL` set to that address, `ENVIRONMENT=production`,
+and "Enable AgentDesk" switched on for the business (Agent-ready page).
+
+**Claude.** Settings → Connectors → Add custom connector → paste the endpoint → "No sign-in". Claude
+should list four tools.
+
+**ChatGPT.** Turn on developer mode in the connector settings (a workspace admin must allow it first),
+add an MCP server with the endpoint and "No authentication". Whether `create_booking`, a write tool, is
+available depends on the plan; OpenAI's own pages disagree, so check on the account you will use.
+
+**Troubleshooting**
+
+| Symptom | Cause |
+|---|---|
+| HTTP 404 from the endpoint | Wrong slug, or AgentDesk is not enabled for the business |
+| The assistant cannot connect | The address is not public HTTPS, or a firewall blocks the assistant's servers |
+| The assistant starts a sign-in | The connector was not added as "No sign-in" (the endpoint never answers 401) |
+| HTTP 403 "Origin not allowed" | A browser-based client whose origin is not in `MCP_ALLOWED_ORIGINS` |
+| HTTP 405 | A `GET` request; the endpoint accepts `POST` only |
+| `RATE_LIMITED` | More than 120 calls a minute from one address, or 10 `create_booking` calls |
+| `VALIDATION_ERROR` on booking | `customer_confirmed` is not the boolean `true`, or an unknown argument was sent |
+| Links in `llms.txt` point to the wrong host | `APP_URL` is not the public address |
+
+**Fallback chat.** `/demo/chat` is an MCP client of the same endpoint: for each message it connects to
+`{APP_URL}/mcp/{slug}` with the MCP Python client SDK (`mcp.client.Client`), lists the tools and calls them. So
+`APP_URL` must be an address the application can reach itself. It needs `OPENAI_API_KEY`, and uses the provider named in `CHAT_PROVIDER` (only
+`openai` is implemented). It answers 404 for a business that is unknown or not enabled, and 503 when the
+MCP endpoint or the LLM is unavailable.
 
 ## Deployment
 

@@ -1,6 +1,6 @@
 # AgentDesk — TDD
 
-**Status:** In Progress. The suite in `backend/tests/` implements these cases (124 tests passed locally on 2026-12-23); TC-43 to TC-52 are in `test_features.py` and `test_browser.py`, TC-53 to TC-57 in `test_coverage.py`. Gaps are listed in §7.
+**Status:** Implemented. The suite in `backend/tests/` implements these cases: 195 tests passed locally on 2026-12-23 against a disposable PostgreSQL. TC-43 to TC-52 are in `test_features.py` and `test_browser.py`, TC-53 to TC-57 in `test_coverage.py`, TC-58 to TC-65 in `test_mcp_hardening.py`, TC-71 and TC-72 in `test_chat_mcp_client.py`. TC-66 to TC-70 need a real assistant, a real LLM or the staging deployment: they are manual and have not been executed (TC-69 was run locally only).
 **Framework:** pytest
 **Purpose:** Define the automated tests required to verify system requirements and traced behavior.
 
@@ -12,7 +12,7 @@
 - **Test Approach:** Unit (domain functions), Integration (database and booking engine), API (FastAPI routes), MCP (tools through an MCP client), Audit (fixture sites), End-to-end
 - **External Dependencies:** The LLM used by the fallback chat is replaced by a scripted stub. Third-party websites are replaced by local fixture sites. No test calls a live LLM or external service. The database is never mocked.
 
-Test IDs match `L1SPEC.md` §15. All function names, endpoints and file paths are Proposed.
+Test IDs match `L1SPEC.md` §15. Endpoints, tool names and file paths were checked against the code for `TRACE.md` and for TC-58 to TC-64; the older cases keep their original wording.
 
 ## 2. Test Environment and Setup
 
@@ -30,7 +30,7 @@ All tests are **Priority: Required** unless marked Optional. "Fails if" is the f
 ### TC-01 — Stay price
 
 - **Requirement Reference:** UC-06, BR-04
-- **Trace Reference:** EX-001, step 8
+- **Trace Reference:** EX-001, step 9
 - **Type:** Unit
 - **Priority:** Required
 - **Purpose:** Total is the sum of nightly rates.
@@ -44,7 +44,7 @@ All tests are **Priority: Required** unless marked Optional. "Fails if" is the f
 ### TC-02 — Rate override
 
 - **Requirement Reference:** UC-02
-- **Trace Reference:** EX-001, step 8
+- **Trace Reference:** EX-001, step 9
 - **Type:** Unit
 - **Priority:** Required
 - **Purpose:** A date-range override applies only to its nights.
@@ -72,7 +72,7 @@ All tests are **Priority: Required** unless marked Optional. "Fails if" is the f
 ### TC-04 — "Today" in business time zone
 
 - **Requirement Reference:** BR-12, BR-13
-- **Trace Reference:** EX-001, step 6
+- **Trace Reference:** EX-001, step 7
 - **Type:** Unit
 - **Priority:** Required
 - **Purpose:** Date rules use the business's local date.
@@ -86,7 +86,7 @@ All tests are **Priority: Required** unless marked Optional. "Fails if" is the f
 ### TC-05 — Stay and capacity rules
 
 - **Requirement Reference:** BR-13
-- **Trace Reference:** EX-001, step 6
+- **Trace Reference:** EX-001, step 7
 - **Type:** Unit
 - **Priority:** Required
 - **Purpose:** Reject invalid stays.
@@ -100,7 +100,7 @@ All tests are **Priority: Required** unless marked Optional. "Fails if" is the f
 ### TC-06 — Confirmation code
 
 - **Requirement Reference:** BR-09
-- **Trace Reference:** EX-001, step 9
+- **Trace Reference:** EX-001, step 10
 - **Type:** Unit
 - **Priority:** Required
 - **Purpose:** Code format and lookup normalization.
@@ -114,7 +114,7 @@ All tests are **Priority: Required** unless marked Optional. "Fails if" is the f
 ### TC-07 — Idempotency fingerprint
 
 - **Requirement Reference:** BR-08
-- **Trace Reference:** EX-001, step 4
+- **Trace Reference:** EX-001, step 5
 - **Type:** Unit
 - **Priority:** Required
 - **Purpose:** Same booking content gives the same fingerprint.
@@ -128,7 +128,7 @@ All tests are **Priority: Required** unless marked Optional. "Fails if" is the f
 ### TC-08 — Crawler and agent identification
 
 - **Requirement Reference:** BR-20, BR-11
-- **Trace Reference:** EX-001, step 11
+- **Trace Reference:** EX-001, step 12
 - **Type:** Unit
 - **Priority:** Required
 - **Purpose:** Recognize declared user agents only.
@@ -158,7 +158,7 @@ All tests are **Priority: Required** unless marked Optional. "Fails if" is the f
 ### TC-10 — Inventory constraint
 
 - **Requirement Reference:** BR-07
-- **Trace Reference:** EX-001, step 9
+- **Trace Reference:** EX-001, step 10
 - **Type:** Integration
 - **Priority:** Required
 - **Purpose:** The database refuses overbooking.
@@ -172,7 +172,7 @@ All tests are **Priority: Required** unless marked Optional. "Fails if" is the f
 ### TC-11 — Create booking
 
 - **Requirement Reference:** UC-07, BR-05, BR-10, BR-11
-- **Trace Reference:** EX-001, steps 4–9
+- **Trace Reference:** EX-001, steps 5–10
 - **Type:** Integration
 - **Priority:** Required
 - **Purpose:** Happy path of the booking transaction.
@@ -186,7 +186,7 @@ All tests are **Priority: Required** unless marked Optional. "Fails if" is the f
 ### TC-12 — Price changed
 
 - **Requirement Reference:** BR-06
-- **Trace Reference:** EX-001, step 8
+- **Trace Reference:** EX-001, step 9
 - **Type:** Integration
 - **Priority:** Required
 - **Purpose:** Price is revalidated at booking time.
@@ -200,7 +200,7 @@ All tests are **Priority: Required** unless marked Optional. "Fails if" is the f
 ### TC-13 — Availability changed
 
 - **Requirement Reference:** BR-06
-- **Trace Reference:** EX-001, step 7
+- **Trace Reference:** EX-001, step 8
 - **Type:** Integration
 - **Priority:** Required
 - **Purpose:** Availability is revalidated at booking time.
@@ -214,7 +214,7 @@ All tests are **Priority: Required** unless marked Optional. "Fails if" is the f
 ### TC-14 — Concurrency, last unit
 
 - **Requirement Reference:** BR-07, NFR-03
-- **Trace Reference:** EX-001, step 7
+- **Trace Reference:** EX-001, step 8
 - **Type:** Integration
 - **Priority:** Required
 - **Purpose:** No overbooking under concurrent requests.
@@ -228,7 +228,7 @@ All tests are **Priority: Required** unless marked Optional. "Fails if" is the f
 ### TC-15 — Concurrency, three units
 
 - **Requirement Reference:** BR-07
-- **Trace Reference:** EX-001, step 7
+- **Trace Reference:** EX-001, step 8
 - **Type:** Integration
 - **Priority:** Required
 - **Purpose:** Exactly the available units are sold.
@@ -242,7 +242,7 @@ All tests are **Priority: Required** unless marked Optional. "Fails if" is the f
 ### TC-16 — Idempotent replay
 
 - **Requirement Reference:** BR-08
-- **Trace Reference:** EX-001, step 5
+- **Trace Reference:** EX-001, step 6
 - **Type:** Integration
 - **Priority:** Required
 - **Purpose:** Identical requests create one booking.
@@ -256,7 +256,7 @@ All tests are **Priority: Required** unless marked Optional. "Fails if" is the f
 ### TC-17 — Idempotency window expiry
 
 - **Requirement Reference:** BR-08
-- **Trace Reference:** EX-001, step 5
+- **Trace Reference:** EX-001, step 6
 - **Type:** Integration
 - **Priority:** Required
 - **Purpose:** The window is 600 seconds.
@@ -284,7 +284,7 @@ All tests are **Priority: Required** unless marked Optional. "Fails if" is the f
 ### TC-19 — Inventory invariant
 
 - **Requirement Reference:** NFR-03
-- **Trace Reference:** EX-001, step 9
+- **Trace Reference:** EX-001, step 10
 - **Type:** Integration
 - **Priority:** Required
 - **Purpose:** Inventory always matches bookings.
@@ -440,7 +440,7 @@ All tests are **Priority: Required** unless marked Optional. "Fails if" is the f
 ### TC-29 — Rate limit
 
 - **Requirement Reference:** BR-19
-- **Trace Reference:** EX-001, step 2
+- **Trace Reference:** EX-001, step 4
 - **Type:** API
 - **Priority:** Required
 - **Purpose:** Agent tools are rate limited.
@@ -456,7 +456,7 @@ All tests are **Priority: Required** unless marked Optional. "Fails if" is the f
 ### TC-33 — Tool list
 
 - **Requirement Reference:** BR-16, GEN-03, UC-05 to UC-08
-- **Trace Reference:** EX-001, step 3
+- **Trace Reference:** EX-001, steps 2–3
 - **Type:** API
 - **Priority:** Required
 - **Purpose:** The MCP contract is as specified.
@@ -470,7 +470,7 @@ All tests are **Priority: Required** unless marked Optional. "Fails if" is the f
 ### TC-34 — Confirmation required
 
 - **Requirement Reference:** BR-16
-- **Trace Reference:** EX-001, step 3
+- **Trace Reference:** EX-001, step 5
 - **Type:** API
 - **Priority:** Required
 - **Purpose:** No booking without confirmation.
@@ -484,7 +484,7 @@ All tests are **Priority: Required** unless marked Optional. "Fails if" is the f
 ### TC-35 — Wrong expected total
 
 - **Requirement Reference:** BR-06
-- **Trace Reference:** EX-001, step 8
+- **Trace Reference:** EX-001, step 9
 - **Type:** API
 - **Priority:** Required
 - **Purpose:** Price check through the tool.
@@ -498,7 +498,7 @@ All tests are **Priority: Required** unless marked Optional. "Fails if" is the f
 ### TC-36 — Duplicate tool call
 
 - **Requirement Reference:** BR-08
-- **Trace Reference:** EX-001, step 5
+- **Trace Reference:** EX-001, step 6
 - **Type:** API
 - **Priority:** Required
 - **Purpose:** Idempotency through the tool.
@@ -512,7 +512,7 @@ All tests are **Priority: Required** unless marked Optional. "Fails if" is the f
 ### TC-37 — Tool-call events
 
 - **Requirement Reference:** NFR-07, BR-17, UC-05
-- **Trace Reference:** EX-001, step 11
+- **Trace Reference:** EX-001, step 12
 - **Type:** API
 - **Priority:** Required
 - **Purpose:** Every tool call is logged without personal data.
@@ -835,13 +835,232 @@ All tests are **Priority: Required** unless marked Optional. "Fails if" is the f
 - **Expected Result:** 404 for every unknown-business request (code `NOT_FOUND` on the API). `index.md` is 200 and `index.ar.md` is 404 for the English-only business.
 - **Failure Condition:** Any of these requests returns content.
 
+### MCP hardening
+
+Implemented in `backend/tests/test_mcp_hardening.py`. All passing on 2026-12-23.
+
+### TC-58 — Strict customer confirmation
+
+- **Requirement Reference:** BR-16, UC-07, UC-09
+- **Trace Reference:** EX-001, steps 2 and 5
+- **Type:** MCP, API
+- **Priority:** Required
+- **Purpose:** Only the JSON boolean `true` confirms a booking or a cancellation.
+- **Preconditions:** A published business with a free Family Room.
+- **Input:** The EX-001 request with `customer_confirmed` set to `true`, `false`, `"yes"`, `"true"`, `"1"`, `1`, `null`, and missing. The same values on `POST /api/public/businesses/{slug}/bookings` and on `cancel_booking`.
+- **Mocks / Stubs:** None.
+- **Execution:** `tools/call` through `/mcp/{slug}`; the public booking route; `cancel_booking` on a server built with the flag on.
+- **Expected Result:** `true` books. `false` gives `CONFIRMATION_REQUIRED`. Every other value gives `VALIDATION_ERROR` with `customer_confirmed` in `details.issues` (HTTP 400 on the public route). No booking, guest or inventory change in any refused case.
+- **Failure Condition:** A booking exists after anything but `true`.
+
+### TC-59 — Structured validation errors
+
+- **Requirement Reference:** L1SPEC §8, §8.5, UC-06, UC-07
+- **Trace Reference:** EX-001, steps 2–3
+- **Type:** MCP
+- **Priority:** Required
+- **Purpose:** Invalid arguments are answered in the L1 error format, not as raw validator text.
+- **Preconditions:** A published business.
+- **Input:** Ten invalid calls across the four tools: missing, mistyped and out-of-range arguments, an unknown field inside `customer`. Also `customer` sent as a JSON string.
+- **Mocks / Stubs:** None.
+- **Execution:** `tools/call` through `/mcp/{slug}`.
+- **Expected Result:** `isError: true`; `error` has exactly `code`, `message`, `retryable`, `details`; `code = VALIDATION_ERROR`; `details.issues` names the field; the message names the tool and says to call it again. No Pydantic text, stack trace or submitted value. `PRICE_CHANGED`, `INVALID_DATES`, `BOOKING_NOT_FOUND` and `NO_AVAILABILITY` are unchanged. A `customer` JSON string is still accepted.
+- **Failure Condition:** Raw validator text, a leaked value, or a changed business error code.
+
+### TC-60 — Rejected calls are logged
+
+- **Requirement Reference:** NFR-07, BR-17, BR-19, L1SPEC §8.6
+- **Trace Reference:** EX-001, steps 2 and 12
+- **Type:** MCP
+- **Priority:** Required
+- **Purpose:** Every call writes exactly one event, including calls refused before a tool runs.
+- **Preconditions:** Two published businesses.
+- **Input:** One valid search, the same invalid search twice, a booking with a non-boolean confirmation and an unknown `card_number` argument, an unknown tool, a 300-character tool name containing `<script>`.
+- **Mocks / Stubs:** `rate_limit.consume` forced to refuse in one test.
+- **Execution:** `tools/call`, then read `agent_events`.
+- **Expected Result:** Six events in order, one per call. Rejected ones have `status = error`, `error_code = VALIDATION_ERROR`, the caller's agent name, no booking, and a summary of `{rejected, fields}` (field names only) or `{rejected: "unknown_tool"}`. The long tool name is stored as a safe placeholder. No name, email, card number or confirmation code in any event. Nothing is logged on the other business. When the limit is reached the answer and the event are `RATE_LIMITED`.
+- **Failure Condition:** Missing or duplicate event, an event on another business, or personal data in an event.
+
+### TC-61 — Unknown arguments and unknown tools
+
+- **Requirement Reference:** L1SPEC §8, BR-11, NFR-04, UC-09
+- **Trace Reference:** EX-001, step 2
+- **Type:** MCP
+- **Priority:** Required
+- **Purpose:** Every published tool refuses arguments it does not define; operations that are not tools cannot be reached.
+- **Preconditions:** A published business; for `cancel_booking`, a server built with the flag on.
+- **Input:** Valid arguments plus `channel: "website"` for each of the four tools; `force: true` for `cancel_booking`; calls to `cancel_booking` (flag off), `update_rate`, `set_agent_ready`, `reset_demo`, `delete_booking`, `list_bookings`.
+- **Mocks / Stubs:** None.
+- **Execution:** `tools/list` and `tools/call`.
+- **Expected Result:** Every `inputSchema` (and `Customer`) has `additionalProperties: false`. An unknown argument gives `VALIDATION_ERROR` with the issue "Unknown argument." and nothing is booked. Valid arguments still work on every tool. Four tools with the flag off, five with it on. An unknown tool gives `VALIDATION_ERROR` with `details.reason = "unknown_tool"` and `details.available_tools`; the booking, the rate and the enable switch are unchanged.
+- **Failure Condition:** An unknown argument is accepted or ignored, or a non-tool operation changes data.
+
+### TC-62 — Server capabilities
+
+- **Requirement Reference:** L1SPEC §5
+- **Trace Reference:** None
+- **Type:** MCP
+- **Priority:** Required
+- **Purpose:** The server advertises only what it serves.
+- **Preconditions:** A published business.
+- **Input:** `initialize`, `resources/list`, `resources/templates/list`, `prompts/list`, `tools/list`. The `listChanged` value and the other unserved methods are in TC-72.
+- **Mocks / Stubs:** None.
+- **Execution:** JSON-RPC through `/mcp/{slug}`.
+- **Expected Result:** `capabilities` is `{"tools": {"listChanged": false}}`; the resource and prompt methods answer JSON-RPC `-32601`; `tools/list` returns four tools.
+- **Failure Condition:** A prompts or resources capability is advertised.
+
+### TC-63 — Fallback chat error handling
+
+- **Requirement Reference:** NFR-01
+- **Trace Reference:** None
+- **Type:** API
+- **Priority:** Required
+- **Purpose:** The chat fails with a controlled error, never an unhandled one.
+- **Preconditions:** `DEMO_MODE=true`; a signed-in user for the route test.
+- **Input:** A published business; an unknown slug; an unpublished business; an MCP endpoint that refuses the connection, times out, answers 500, 502, non-JSON, or a JSON-RPC error; an LLM that calls an unknown tool and then books with `customer_confirmed: "yes"`.
+- **Mocks / Stubs:** Scripted LLM; an HTTP transport with canned responses (`httpx2.MockTransport`) for the failing endpoint.
+- **Execution:** `chat.run_chat` against the live test server, and `POST /api/demo/chat`.
+- **Expected Result:** Published business: normal reply. Unknown or unpublished: `NOT_FOUND`, HTTP 404. Unreachable or failing endpoint: `TEMPORARILY_UNAVAILABLE`, HTTP 503. The response has `code`, `message`, `details`, `request_id` and no internal detail. A failing tool call is returned to the LLM as an error and nothing is booked.
+- **Failure Condition:** HTTP 500, a stack trace, or an internal address in the response.
+
+### TC-64 — Chat provider setting
+
+- **Requirement Reference:** L1SPEC §4, NFR-01
+- **Trace Reference:** None
+- **Type:** API
+- **Priority:** Required
+- **Purpose:** `CHAT_PROVIDER` selects the LLM provider.
+- **Preconditions:** No `OPENAI_API_KEY`.
+- **Input:** `CHAT_PROVIDER=OpenAI`; `CHAT_PROVIDER=some-other-llm`.
+- **Mocks / Stubs:** None; no LLM is called.
+- **Execution:** `chat.run_chat` without an injected LLM.
+- **Expected Result:** `openai` (any case) reaches the OpenAI client and reports the missing key. Another value gives `TEMPORARILY_UNAVAILABLE` naming `CHAT_PROVIDER`.
+- **Failure Condition:** The setting is ignored.
+
+### TC-65 — Official MCP client SDK
+
+- **Requirement Reference:** G1 (mechanism), GEN-05, L1SPEC §5
+- **Trace Reference:** EX-001
+- **Type:** Integration (real HTTP, local)
+- **Priority:** Required
+- **Purpose:** A standard MCP client can negotiate, discover and use the endpoint.
+- **Preconditions:** Live test server; two published businesses.
+- **Input:** `mcp.client.Client` connected to `/mcp/{slug}`.
+- **Mocks / Stubs:** None.
+- **Execution:** Connect, list tools, search, book with `customer_confirmed: "yes"`, book with `true`, look the booking up on the other business.
+- **Expected Result:** Capabilities are `tools` only; four tools; total 2550; the string confirmation is refused; one booking; the other business answers `BOOKING_NOT_FOUND`.
+- **Failure Condition:** The client cannot connect, or any result differs.
+
+### TC-71 — Fallback chat as an MCP client
+
+- **Requirement Reference:** L1SPEC §4, NFR-01; BR-06, BR-07, BR-08, BR-16 (unchanged through the chat)
+- **Trace Reference:** `TRACE.md` "Fallback chat as an MCP client"; EX-001
+- **Type:** Integration (real HTTP, local)
+- **Priority:** Required
+- **Purpose:** The chat loads and calls its tools through the MCP Python client SDK, on our own endpoint.
+- **Preconditions:** Live test server; published businesses; no API key.
+- **Input:** Scripted LLM steps: no tool; information, search, booking, lookup; invalid arguments, string confirmation, `false` confirmation, wrong total, unknown argument, unknown tool; the same booking twice and a second guest for the last unit.
+- **Mocks / Stubs:** Scripted LLM only. Failures are injected at the HTTP transport (`httpx2.MockTransport`, a transport that drops `tools/call`, a port nothing listens on). A second MCP server with `cancel_booking` enabled is served in-process for the discovery case.
+- **Execution:** `chat.run_chat`, `chat.chat_session`, and `POST /api/demo/chat`.
+- **Expected Result:** Protocol `2026-07-28` negotiated; capabilities `{"tools": {"listChanged": false}}`; the LLM receives the four tools from `tools/list` (five from the server with cancellation; `chat.py` names no tool); bookings are made and logged as "AgentDesk demo chat"; every tool error reaches the LLM in the L1 §8 format and nothing is written; a repeat returns the same booking and the last unit is sold once; unknown or unpublished business `NOT_FOUND` (404); unreachable server, timeout and a connection lost during a tool call `TEMPORARILY_UNAVAILABLE` (503); an LLM failure is raised as itself; the session and HTTP client are closed on every path; a booking of one business is not found on another; two chats at once stay on their own business.
+- **Failure Condition:** A tool is called without the MCP client, the tool list is fixed in the chat, a session is left open, or any result differs.
+
+### TC-72 — Capability advertisement
+
+- **Requirement Reference:** L1SPEC §5
+- **Trace Reference:** None
+- **Type:** MCP; Integration (real HTTP, local)
+- **Priority:** Required
+- **Purpose:** The advertised capabilities match what the server does.
+- **Preconditions:** A published business; live test server for the SDK client.
+- **Input:** `initialize` with `2025-03-26` and `2025-06-18`; `tools/list`; the unserved methods; the SDK client in `auto` and `legacy` mode.
+- **Mocks / Stubs:** None.
+- **Execution:** JSON-RPC through `/mcp/{slug}`; `mcp.client.Client`.
+- **Expected Result:** Capabilities are exactly `{"tools": {"listChanged": false}}` in every case; `tools/list` returns the four tools after `initialize`; `subscriptions/listen`, `resources/*`, `prompts/*`, `logging/setLevel` and `completion/complete` answer `-32601`; the SDK client negotiates `2026-07-28` (`auto`) and `2025-11-25` (`legacy`), lists the tools and searches (total 2550) in both.
+- **Failure Condition:** `listChanged` is true, an unserved capability is advertised, or an older client can no longer connect.
+
+### External and staging tests (manual, not executed)
+
+These need a public HTTPS staging URL or credentials. None has been run; results go in `STAGING_VALIDATION.md` §10. Do not mark them passed from local results.
+
+### TC-66 — Claude custom connector
+
+- **Requirement Reference:** G1, AC-001, AC-006, BR-16
+- **Trace Reference:** EX-001
+- **Type:** Integration (manual)
+- **Priority:** Required before any demonstration
+- **Purpose:** Claude connects, discovers the tools and completes the booking flow.
+- **Preconditions:** Staging deployed and seeded; AgentDesk enabled for the hotel; a Claude account that can add a custom connector.
+- **Input:** Scenarios A–G of `STAGING_VALIDATION.md` §10.
+- **Mocks / Stubs:** None.
+- **Execution:** Add the connector with no sign-in; run each scenario in a new chat; read the tool calls in Claude and in the dashboard activity feed.
+- **Expected Result:** Four tools discovered (five with the cancel flag). Each scenario uses the expected tool, answers only from tool output, books only after the customer confirms, and reports the real confirmation code. The dashboard shows each call attributed to Claude.
+- **Failure Condition:** Connection fails, a tool is missing, a booking is made without confirmation, or an answer is invented.
+
+### TC-67 — ChatGPT connector
+
+- **Requirement Reference:** G1, AC-001, BR-16
+- **Trace Reference:** EX-001
+- **Type:** Integration (manual)
+- **Priority:** Required if ChatGPT is a demonstration client
+- **Purpose:** As TC-66, for ChatGPT.
+- **Preconditions:** As TC-66; a ChatGPT account with developer mode and permission for write tools (plan rules are unresolved, see `STAGING_VALIDATION.md` §10).
+- **Input:** Scenarios A–G.
+- **Mocks / Stubs:** None.
+- **Execution:** Enable developer mode; add the MCP server with no authentication; run each scenario.
+- **Expected Result:** As TC-66, attributed to ChatGPT. If write tools are not available on the account, record the exact blocker.
+- **Failure Condition:** As TC-66. Never passed on the strength of TC-66.
+
+### TC-68 — Fallback chat with a real LLM
+
+- **Requirement Reference:** NFR-01
+- **Trace Reference:** EX-001
+- **Type:** Integration (manual)
+- **Priority:** Required before relying on the fallback
+- **Purpose:** The real model chooses the right tools and waits for confirmation.
+- **Preconditions:** `OPENAI_API_KEY`, `CHAT_PROVIDER=openai`, `DEMO_MODE=true`.
+- **Input:** Information question; availability search; booking with missing details; confirmation; a price changed between search and booking; an impossible request; an unpublished business.
+- **Mocks / Stubs:** None.
+- **Execution:** `/demo/chat`; read the returned `tool_calls`.
+- **Expected Result:** Correct tool per request; no booking before the customer confirms; `PRICE_CHANGED` is relayed and confirmation asked again; the conversation ends with the real confirmation code; 404 for the unpublished business.
+- **Failure Condition:** A wrong or invented tool result, or a booking without confirmation.
+
+### TC-69 — Tool latency and load
+
+- **Requirement Reference:** NFR-02
+- **Trace Reference:** EX-001
+- **Type:** Performance (manual script)
+- **Priority:** Required on staging
+- **Purpose:** Tool responses stay under 2 seconds.
+- **Preconditions:** Demo data; several businesses, so the per-client rate limit does not distort the result.
+- **Input:** 200 sequential calls each of `initialize`, `tools/list`, the four tools and one validation error; 400 and 800 read calls at 20 and 50 concurrent.
+- **Mocks / Stubs:** None.
+- **Execution:** Time each HTTP call; report average, median, p95, p99, error rate.
+- **Expected Result:** p99 under 2,000 ms; no errors; no overbooking.
+- **Failure Condition:** p99 at or above 2,000 ms, or any error.
+- **Status:** Executed locally on 2026-12-23 (one worker, no TLS or network): passed, figures in `STAGING_VALIDATION.md` §10. Not executed on staging.
+
+### TC-70 — Staging security checks
+
+- **Requirement Reference:** NFR-04, NFR-05
+- **Trace Reference:** None
+- **Type:** Validation (manual)
+- **Priority:** Required on staging
+- **Purpose:** The public deployment keeps the controls verified locally.
+- **Preconditions:** Staging deployed.
+- **Input:** The checks in `DEPLOYMENT_CHECKLIST.md` "After deploying".
+- **Mocks / Stubs:** None.
+- **Execution:** HTTPS and HSTS; default passwords refused; owner API and admin reset without a session; MCP body over 64 KB; rate limit keyed on the real client address from two networks; no personal data or secrets in the logs.
+- **Expected Result:** 401 or 403 for owner and admin routes; 413 for the large body; the two networks are limited separately; logs carry tool, status and duration only.
+- **Failure Condition:** Any control missing on the public URL.
+
 ## 4. Endpoint Coverage
 
-All endpoints are Proposed (L1SPEC §7).
+All endpoints exist in `backend/app/api/routes.py`, `backend/app/web/pages.py` and `backend/mcp/agentdesk_mcp/server.py` (L1SPEC §7).
 
 | Endpoint / Entry Point | Method | Test IDs | Success Case | Validation / Error Cases |
 |---|---|---|---|---|
-| `/mcp/{slug}` (`get_business_information`, `search_availability`, `create_booking`, `get_booking`, optional `cancel_booking`) | POST | TC-33–TC-38, TC-42, TC-48, TC-51, TC-53 | Tools listed and executed, stays and appointments; cancellation when the flag is on | TC-34, TC-35, TC-29, TC-38, TC-48, TC-53 |
+| `/mcp/{slug}` (`get_business_information`, `search_availability`, `create_booking`, `get_booking`, optional `cancel_booking`) | POST | TC-33–TC-38, TC-42, TC-48, TC-51, TC-53, TC-58–TC-62, TC-65, TC-71, TC-72 | Tools listed and executed, stays and appointments; cancellation when the flag is on | TC-34, TC-35, TC-29, TC-38, TC-48, TC-53 |
 | `/login`, `/logout` | POST | TC-28, TC-42 | Session created | TC-28 |
 | `/api/businesses/{slug}` | GET, PATCH | TC-28 | Profile read/updated | TC-28 |
 | `/api/websites` | POST | TC-50 | Website and business created | TC-50 |
@@ -860,7 +1079,7 @@ All endpoints are Proposed (L1SPEC §7).
 | `/sites/{slug}/book` | GET | TC-44, TC-48 | Booking page | TC-44 (unknown business 404) |
 | `/sites/{slug}/index.ar.md` | GET | TC-51, TC-52 | Arabic markdown | TC-57 (404 when Arabic is not a language of the business) |
 | `/api/admin/demo/reset` | POST | TC-27, TC-28 | Clean state | TC-28 |
-| `/api/demo/chat` | POST | TC-40 | Booking via chat | Gap: LLM unavailable |
+| `/api/demo/chat` | POST | TC-40, TC-63, TC-64, TC-71 | Booking via chat (MCP client SDK) | TC-63 (unknown or unpublished business 404; MCP endpoint unreachable or failing 503), TC-64 (unsupported provider, missing key 503). Gap: a real LLM |
 | `/health` | GET | TC-56 | Status, database and version | Gap: database unreachable (503) is not tested |
 
 ## 5. Core Scenario Coverage
@@ -868,10 +1087,13 @@ All endpoints are Proposed (L1SPEC §7).
 | Scenario | Requirement / Trace Reference | Test IDs | Expected Outcome |
 |---|---|---|---|
 | Successful booking | UC-07, EX-001 | TC-11, TC-42 | Confirmed booking, inventory reduced |
-| Invalid input | BR-13, BR-16 | TC-04, TC-05, TC-34 | Clear error, nothing written |
-| Price or availability changed | BR-06, EX-001 steps 7–8 | TC-12, TC-13, TC-35 | Booking refused |
+| Invalid input | BR-13, BR-16 | TC-04, TC-05, TC-34, TC-58, TC-59, TC-61 | Clear structured error, nothing written |
+| Rejected call is logged | NFR-07, EX-001 step 2 | TC-60 | One event, no personal data |
+| Fallback chat failure | NFR-01 | TC-63, TC-64, TC-71 | Controlled 404 or 503, never 500; session closed |
+| Fallback chat booking through the MCP client SDK | L1SPEC §4, EX-001 | TC-40, TC-71 | Tools discovered and called through the endpoint; booking confirmed |
+| Price or availability changed | BR-06, EX-001 steps 8–9 | TC-12, TC-13, TC-35 | Booking refused |
 | Concurrent bookings | BR-07 | TC-10, TC-14, TC-15 | No overbooking |
-| Duplicate request | BR-08, EX-001 step 5 | TC-07, TC-16, TC-17, TC-36 | One booking |
+| Duplicate request | BR-08, EX-001 step 6 | TC-07, TC-16, TC-17, TC-36 | One booking |
 | Unauthorized lookup | BR-18 | TC-18 | No data revealed |
 | Invalid business | GEN-05, EX-001 step 1 | TC-38, TC-28, TC-57 | 404 |
 | Parity | BR-01, BR-02, BR-03 | TC-20, TC-21, TC-22, TC-32 | Same facts everywhere |
@@ -890,7 +1112,7 @@ All endpoints are Proposed (L1SPEC §7).
 
 | Requirement / Acceptance Criterion | Related Trace Step | Test IDs | Coverage Status |
 |---|---|---|---|
-| G1, AC-001 | EX-001 | TC-42 | Specified |
+| G1, AC-001 | EX-001 | TC-42, TC-65 (local); TC-66, TC-67 (real assistants) | Local: passing. Real assistants: not executed |
 | G2, AC-002 | — | TC-25, TC-42 | Specified |
 | G3, AC-003 | — | TC-31, TC-42 | Specified |
 | G4, AC-004 | — | TC-20, TC-21 | Specified |
@@ -902,7 +1124,7 @@ All endpoints are Proposed (L1SPEC §7).
 | UC-04 | — | TC-22, TC-24 | Specified |
 | UC-05 | — | TC-33, TC-37 | Specified |
 | UC-06 | — | TC-01, TC-05, TC-42, TC-43 | Specified |
-| UC-07 | EX-001 steps 3–10 | TC-11–TC-17, TC-34–TC-36 | Specified |
+| UC-07 | EX-001 steps 5–11 | TC-11–TC-17, TC-34–TC-36 | Specified |
 | UC-08 | — | TC-18 | Specified |
 | UC-09 (Could) | — | TC-53 | Specified |
 | UC-10 (Should) | — | TC-44 | Specified |
@@ -913,34 +1135,43 @@ All endpoints are Proposed (L1SPEC §7).
 | UC-12 | — | TC-26 | Specified |
 | UC-13, NFR-08 | — | TC-27 | Specified |
 | BR-01–BR-04 | — | TC-20–TC-23 | Specified |
-| BR-05, BR-10, BR-11 | EX-001 step 9 | TC-11, TC-08 | Specified |
-| BR-06 | EX-001 steps 7–8 | TC-12, TC-13, TC-35 | Specified |
-| BR-07, AC-005 | EX-001 steps 7, 9 | TC-10, TC-14, TC-15 | Specified |
-| BR-08 | EX-001 step 5 | TC-07, TC-16, TC-17, TC-36 | Specified |
-| BR-09 | EX-001 step 9 | TC-06 | Specified |
-| BR-12, BR-13 | EX-001 step 6 | TC-04, TC-05 | Specified |
+| BR-05, BR-10, BR-11 | EX-001 step 10 | TC-11, TC-08 | Specified |
+| BR-06 | EX-001 steps 8–9 | TC-12, TC-13, TC-35 | Specified |
+| BR-07, AC-005 | EX-001 steps 8, 10 | TC-10, TC-14, TC-15 | Specified |
+| BR-08 | EX-001 step 6 | TC-07, TC-16, TC-17, TC-36 | Specified |
+| BR-09 | EX-001 step 10 | TC-06 | Specified |
+| BR-12, BR-13 | EX-001 step 7 | TC-04, TC-05 | Specified |
 | BR-14, BR-15 | — | TC-01, TC-03, TC-25 | Specified |
-| BR-16 | EX-001 step 3 | TC-33, TC-34 | Specified |
-| BR-17 | EX-001 step 11 | TC-37 | Specified |
+| BR-16 | EX-001 steps 2, 5 | TC-33, TC-34, TC-58 | Specified |
+| BR-17 | EX-001 step 12 | TC-37 | Specified |
 | BR-18 | — | TC-18 | Specified |
-| BR-19 | EX-001 step 2 | TC-29 | Specified |
+| BR-19 | EX-001 step 4 | TC-29 | Specified |
 | BR-20 | — | TC-08, TC-24 | Specified |
-| NFR-01 | — | TC-40 | Specified (AC-006 rehearsals are manual) |
-| NFR-02 | — | TC-42 (5 s dashboard) | Gap: no automated tool-latency test |
+| NFR-01 | — | TC-40, TC-63, TC-64, TC-71; TC-68 (real LLM) | Scripted LLM: passing. Real LLM and AC-006 rehearsals: not executed |
+| NFR-02 | — | TC-42 (5 s dashboard), TC-69 | TC-69 passed locally; not executed on staging |
 | NFR-03 | — | TC-14, TC-19, TC-25 | Specified |
 | NFR-04 | — | TC-28, TC-30 | Specified |
-| NFR-05 | — | None | Gap: checked manually on the deployed URL |
+| NFR-05 | — | TC-70 | Not executed: nothing is deployed |
 | NFR-06 | — | TC-41 | Specified (mobile only) |
-| NFR-07 | EX-001 step 11 | TC-37, TC-56 | Specified |
+| NFR-07 | EX-001 steps 2, 12 | TC-37, TC-56, TC-60 | Specified |
+| L1SPEC §8 strict input and error format | EX-001 steps 2–3 | TC-58, TC-59, TC-61 | Implemented, passing (2026-12-23) |
+| L1SPEC §5 capabilities | — | TC-62, TC-72 | Implemented, passing (2026-12-23) |
+| L1SPEC §4 fallback chat through the MCP Python client | EX-001 | TC-71 | Implemented, passing (2026-12-23), scripted LLM |
 
 ## 7. Known Gaps and Future Tests
 
-- Website booking, alternatives, Arabic content, the second vertical and adding a website are covered by TC-43 to TC-52; cancellation, the audit of another URL, availability edits, health and 404 cases by TC-53 to TC-57.
-- `cancel_booking` is tested on an MCP server built with the flag on, not through `/mcp/{slug}` of an application started with the flag; cancelling an appointment (`time_slot`) has no test.
+Need a real external service; not automated and not executed:
+
+- TC-66 and TC-67: a real Claude or ChatGPT connector calling `/mcp/{slug}` (G1, AC-001, AC-006). Needs a public HTTPS deployment.
+- TC-68: the fallback chat with a real LLM. Needs `OPENAI_API_KEY`. TC-40, TC-63, TC-64 and TC-71 use a scripted LLM.
+- TC-70: public HTTPS and the real client address behind the proxy (NFR-05).
+- TC-69 on staging: response time under 2 seconds (NFR-02) with TLS and network latency. The local run passed.
+
+Other gaps:
+
+- `cancel_booking` is tested on an MCP server built with the flag on (TC-53, TC-58, TC-61), not through `/mcp/{slug}` of an application started with the flag; cancelling an appointment (`time_slot`) has no automated test.
 - The audit of another URL is tested against a page of the local test server only; no external website is audited.
 - No test for the salon template, for editing a translation (there is no screen for it; translations are seeded), or for `/health` when the database is unreachable.
-- No automated test for tool response time (NFR-02 target under 2 seconds).
-- AC-006 (three clean rehearsals with a real assistant) and NFR-05 (public HTTPS) are verified manually.
+- Lock timeout or deadlock after three attempts (`TEMPORARILY_UNAVAILABLE`) has no test.
 - "Dashboard understandable without training" (NFR-06) cannot be verified by an automated test.
-- MCP protocol compatibility with both current and older clients is not covered; add once the SDK behaviour is confirmed (L1SPEC §5, "Verify on Day 1").
-- All function names, routes and file paths are Proposed; update this document when the implementation exists.
+- MCP clients covered: the legacy `initialize` handshake (TC-33, TC-62) and the official Python client SDK, which negotiates `2026-07-28` (TC-65, TC-71) or `2025-11-25` in legacy mode (TC-72). Claude's and ChatGPT's own clients are not covered until TC-66 and TC-67 run.

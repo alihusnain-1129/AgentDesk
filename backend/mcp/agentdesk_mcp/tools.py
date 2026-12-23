@@ -1,13 +1,16 @@
 """MCP tools (L1SPEC 8). Thin adapters: every rule lives in app.services, shared with the REST API."""
 import json
 import logging
+import re
 import time
 from typing import Annotated
 
 import anyio
 from mcp.server.mcpserver import Context, MCPServer
+from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
+from mcp.shared.exceptions import MCPError
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 
 from app import models as m
 from app.config import get_settings
@@ -41,12 +44,22 @@ class Customer(BaseModel):
                                        description="Phone number, preferably with country code.")] = None
 
 
+def _caller(ctx: Context | None):
+    """The business, client key and agent name the gateway attached to this request."""
+    headers = (ctx.headers if ctx is not None else None) or {}
+    agent = identify_agent(headers.get("x-agentdesk-client-name"), headers.get("user-agent"))
+    return headers, headers.get("x-agentdesk-business-id"), headers.get("x-agentdesk-client-key", "unknown"), agent
+
+
+def _error_result(err: AppError) -> CallToolResult:
+    """L1SPEC 8: an instruction for the agent, then {"error": {code, message, retryable, details}}."""
+    return CallToolResult(content=[TextContent(
+        type="text", text=f"{err.message}\n\n{json.dumps({'error': err.to_dict()}, ensure_ascii=False)}")], isError=True)
+
+
 async def _run(ctx: Context, tool: str, summary: dict, work, describe) -> CallToolResult:
     """Tool pipeline: rate limit -> execute -> format -> record one event."""
-    headers = ctx.headers or {}
-    business_id = headers.get("x-agentdesk-business-id")
-    client = headers.get("x-agentdesk-client-key", "unknown")
-    agent = identify_agent(headers.get("x-agentdesk-client-name"), headers.get("user-agent"))
+    headers, business_id, client, agent = _caller(ctx)
     started = time.monotonic()
     status, error_code, booking_id = "success", None, None
     try:
@@ -65,19 +78,107 @@ async def _run(ctx: Context, tool: str, summary: dict, work, describe) -> CallTo
             structuredContent=output, isError=False)
     except AppError as e:
         status, error_code = "error", e.code
-        result = CallToolResult(content=[TextContent(
-            type="text", text=f"{e.message}\n\n{json.dumps({'error': e.to_dict()}, ensure_ascii=False)}")], isError=True)
+        result = _error_result(e)
     except Exception:  # noqa: BLE001 - never leak internals to the agent
         log.exception("tool %s failed", tool)
         status, error_code = "error", "INTERNAL_ERROR"
-        err = AppError("INTERNAL_ERROR", "Something went wrong. Try again.")
-        result = CallToolResult(content=[TextContent(
-            type="text", text=f"{err.message}\n\n{json.dumps({'error': err.to_dict()})}")], isError=True)
+        result = _error_result(AppError("INTERNAL_ERROR", "Something went wrong. Try again."))
     await anyio.to_thread.run_sync(lambda: events.record_tool_call(
         business_id, tool_name=tool, agent_name=agent, user_agent=headers.get("user-agent"), status=status,
         error_code=error_code, duration_ms=int((time.monotonic() - started) * 1000), summary=summary,
         booking_id=booking_id))
     return result
+
+
+SAFE_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+
+
+def _safe(name: object, limit: int = 64) -> str:
+    """A caller-supplied tool or argument name that is safe to store and to repeat."""
+    text = str(name)
+    return text if SAFE_NAME.match(text) and len(text) <= limit else "(invalid name)"
+
+
+def _invalid(tool: str, issues: list[dict]) -> AppError:
+    listed = "; ".join(f"{i['path']}: {i['message']}" for i in issues[:10])
+    return AppError("VALIDATION_ERROR", f"The arguments for {tool} are not valid. {listed} Correct the arguments "
+                    f"and call {tool} again.", {"issues": issues[:20]})
+
+
+class AgentDeskServer(MCPServer):
+    """MCPServer whose rejected calls (unknown tool, invalid or unexpected arguments) are answered in the
+    L1SPEC 8 error format and recorded as one agent event, like every call that reaches a tool."""
+
+    def seal(self) -> "AgentDeskServer":
+        """Call once after the tools are registered: publish strict schemas and only the tools capability."""
+        for tool in self._tool_manager.list_tools():
+            tool.parameters["additionalProperties"] = False
+        for method in ("prompts/list", "prompts/get", "resources/list", "resources/read", "resources/templates/list"):
+            self._lowlevel_server._request_handlers.pop(method, None)  # nothing to serve: do not advertise them
+        return self
+
+    def _precheck(self, name: str, arguments: dict) -> AppError | None:
+        tool = self._tool_manager.get_tool(name)
+        if tool is None:
+            names = [t.name for t in self._tool_manager.list_tools()]
+            return AppError("VALIDATION_ERROR", f"There is no tool named {_safe(name)}. Use one of: {', '.join(names)}.",
+                            {"reason": "unknown_tool", "available_tools": names})
+        properties = tool.parameters.get("properties", {})
+        issues = [{"path": _safe(key, 40), "message": "Unknown argument."} for key in arguments if key not in properties]
+        # The SDK parses JSON inside strings, so "true" would otherwise pass as a boolean.
+        issues += [{"path": key, "message": "Must be the JSON boolean true or false, not a string, number or null."}
+                   for key, spec in properties.items()
+                   if spec.get("type") == "boolean" and key in arguments and not isinstance(arguments[key], bool)]
+        return _invalid(name, sorted(issues, key=lambda i: i["path"])) if issues else None
+
+    async def call_tool(self, name: str, arguments: dict, context: Context | None = None):
+        started = time.monotonic()
+        error = self._precheck(name, arguments)
+        if error is None:
+            try:
+                return await super().call_tool(name, arguments, context)
+            except MCPError:
+                raise
+            except UnexpectedToolError:
+                log.exception("tool %s crashed outside its pipeline", _safe(name))
+                error = AppError("INTERNAL_ERROR", "Something went wrong. Try again.")
+            except ToolError as exc:  # the arguments do not match the tool's schema
+                found = exc.__cause__.errors() if isinstance(exc.__cause__, ValidationError) else []
+                error = _invalid(name, sorted(({"path": ".".join(str(p) for p in e["loc"]), "message": e["msg"] + "."}
+                                               for e in found), key=lambda i: i["path"])
+                                 or [{"path": "arguments", "message": "Not valid."}])
+        return await self._rejected(context, name, error, started)
+
+    async def _rejected(self, context: Context | None, name: str, error: AppError, started: float) -> CallToolResult:
+        headers, business_id, client, agent = _caller(context)
+        if business_id is None:  # not called through the gateway: nothing to attribute the event to
+            return _error_result(error)
+        if error.details.get("reason") == "unknown_tool":
+            summary = {"rejected": "unknown_tool"}
+        else:
+            summary = {"rejected": "invalid_arguments", "fields": [i["path"] for i in error.details.get("issues", [])][:10]}
+
+        def record():
+            nonlocal error
+            if error.code != "INTERNAL_ERROR" and not rate_limit.consume(f"mcp:{business_id}:{client}", 120, 60):
+                error = AppError("RATE_LIMITED", "Too many requests. Wait a minute and try again.",
+                                 {"retry_after_seconds": 60})
+            events.record_tool_call(
+                business_id, tool_name=_safe(name), agent_name=agent, user_agent=headers.get("user-agent"),
+                status="error", error_code=error.code, duration_ms=int((time.monotonic() - started) * 1000),
+                summary=summary)
+        await anyio.to_thread.run_sync(record)
+        return _error_result(error)
+
+
+def build_server(name: str = "agentdesk") -> AgentDeskServer:
+    """The MCP server with the tools enabled by the current settings. The tool set is fixed once built."""
+    # subscriptions=False: the tool list never changes while the server runs, so subscriptions/listen is not
+    # served and tools.listChanged is advertised as false.
+    server = AgentDeskServer(name, title="AgentDesk booking desk", instructions=INSTRUCTIONS,
+                             version=get_settings().app_version, subscriptions=False)
+    register_tools(server)
+    return server.seal()
 
 
 def register_tools(server: MCPServer) -> None:
@@ -163,9 +264,9 @@ def register_tools(server: MCPServer) -> None:
             expected_total: Annotated[float, Field(ge=0, description=(
                 "The total price the customer confirmed, exactly as returned by search_availability."))],
             customer: Customer,
-            customer_confirmed: Annotated[bool, Field(description=(
-                "Set to true only after the customer has explicitly confirmed the offering, the dates or time and "
-                "the total price."))],
+            customer_confirmed: Annotated[StrictBool, Field(description=(
+                "The JSON boolean true, set only after the customer has explicitly confirmed the offering, the "
+                "dates or time and the total price. A string such as \"yes\" or \"true\" is refused."))],
             check_in: Annotated[str | None, Field(description="Stays only: arrival date YYYY-MM-DD.")] = None,
             check_out: Annotated[str | None, Field(description="Stays only: departure date YYYY-MM-DD.")] = None,
             slot_start: Annotated[str | None, Field(description=(
@@ -214,7 +315,7 @@ def register_tools(server: MCPServer) -> None:
             "period has passed, the cancellation is refused and the customer should contact the property."),
             annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True))
         async def cancel_booking(ctx: Context, confirmation_code: str, contact: str,
-                                 customer_confirmed: bool) -> CallToolResult:
+                                 customer_confirmed: StrictBool) -> CallToolResult:
             def work(business_id, agent):
                 view = booking.cancel_booking(business_id, confirmation_code, contact, customer_confirmed)
                 return {"booking": view, "message": f"Booking {view['confirmation_code']} is cancelled."}, None
