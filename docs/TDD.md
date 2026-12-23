@@ -1,6 +1,6 @@
 # AgentDesk — TDD
 
-**Status:** In Progress. The suite in `backend/tests/` implements these cases (107 tests passed locally on 2026-12-22); TC-43 to TC-52 are in `test_features.py` and `test_browser.py`. Gaps are listed in §7.
+**Status:** In Progress. The suite in `backend/tests/` implements these cases (124 tests passed locally on 2026-12-23); TC-43 to TC-52 are in `test_features.py` and `test_browser.py`, TC-53 to TC-57 in `test_coverage.py`. Gaps are listed in §7.
 **Framework:** pytest
 **Purpose:** Define the automated tests required to verify system requirements and traced behavior.
 
@@ -765,33 +765,103 @@ All tests are **Priority: Required** unless marked Optional. "Fails if" is the f
 - **Expected Result:** The Arabic file shows the new English texts and no `15:00`; untouched translations remain; saving an unchanged value keeps its translation.
 - **Failure Condition:** The Arabic file still states 15:00 or the old name.
 
+### TC-53 — Cancel booking
+
+- **Requirement Reference:** UC-09 (Could), BR-07, BR-16, BR-18
+- **Trace Reference:** N/A
+- **Type:** Integration, MCP
+- **Priority:** Required (feature is built)
+- **Purpose:** A booking is cancelled only inside the free-cancellation period, with customer confirmation and the matching contact, and its inventory is released.
+- **Preconditions:** Business with 3 units and a 48-hour cancellation policy; one confirmed 3-night booking for 2027-01-15.
+- **Input:** Cancel at the deadline (2027-01-13 15:00 Dubai time); one minute later; with `customer_confirmed` false; with another contact; as the owner after the deadline; through the `cancel_booking` tool.
+- **Mocks / Stubs:** None. The tool is registered only when `ENABLE_CANCEL_BOOKING_TOOL` is true at start-up, so the tool test builds an MCP server with the flag on.
+- **Execution:** Call `cancel_booking` and `cancel_booking_as_owner` in `services/booking`; list tools with the flag off; call the tool with the flag on.
+- **Expected Result:** At the deadline: status `cancelled`, booked units 0, a repeat changes nothing, and the same customer can book the dates again. After the deadline: `CANCELLATION_NOT_ALLOWED`, booking still confirmed. Not confirmed: `CONFIRMATION_REQUIRED`. Wrong contact: `BOOKING_NOT_FOUND`. The owner may cancel after the deadline. Flag off: the tool is not listed. Flag on: the tool is listed as destructive, refuses without confirmation, then cancels, and both calls are recorded as agent events.
+- **Failure Condition:** Inventory stays booked after a cancellation, a late or unconfirmed cancellation succeeds, or the tool is offered while the flag is off.
+
+### TC-54 — Audit of another public URL
+
+- **Requirement Reference:** UC-01 (Should part), NFR-04
+- **Trace Reference:** N/A
+- **Type:** End-to-end, API
+- **Priority:** Required (feature is built)
+- **Purpose:** A URL that is not the business's own site is audited and scored without changing the business's readiness.
+- **Preconditions:** Live test server; business A (AgentDesk off) with a signed-in owner; business B published on the same server.
+- **Input:** `POST /api/businesses/{A}/audits` with `url` = B's hosted site; the same request with `http://192.168.1.10/`.
+- **Mocks / Stubs:** None. The target is a page of the local test server, so no external site is called.
+- **Execution:** Start the audit, poll `GET .../audits/{audit_id}` until it finishes, then `GET .../readiness`.
+- **Expected Result:** 202 with `is_own_site` false; the audit completes with checks C1 to C8 and `total_score` equal to their sum; readiness of A still has no score. The private address is refused with 422 `URL_NOT_ALLOWED` and no audit row is stored.
+- **Failure Condition:** The audit of another URL sets the readiness score, or a private address is fetched.
+
+### TC-55 — Availability edits
+
+- **Requirement Reference:** UC-02 (Should), BR-07
+- **Trace Reference:** N/A
+- **Type:** API
+- **Priority:** Required (feature is built)
+- **Purpose:** The owner changes units for a date range, never below what is booked.
+- **Preconditions:** Business with 3 units per night; owner signed in.
+- **Input:** `PUT /api/businesses/{slug}/availability` with 5 units for 2 nights; 1 unit over nights where 2 are booked; `date_to` before `date_from`; `units_total` −1; an unknown `offering_id`.
+- **Mocks / Stubs:** None.
+- **Execution:** PUT, then read the calendar and search availability.
+- **Expected Result:** 200 and the calendar and the public search show 5 units on the edited nights only. Below booked: 409 `CONFLICT`, nothing changed. Invalid range or units: 400 `VALIDATION_ERROR`. Unknown offering: 404 `OFFERING_NOT_FOUND`.
+- **Failure Condition:** Units fall below booked units, or a refused edit changes a night.
+
+### TC-56 — Health
+
+- **Requirement Reference:** NFR-07
+- **Trace Reference:** N/A
+- **Type:** API
+- **Priority:** Required
+- **Purpose:** The liveness endpoint reports the application and the database.
+- **Preconditions:** Application and database running.
+- **Input:** `GET /health`.
+- **Mocks / Stubs:** None.
+- **Execution:** Send the request without a session.
+- **Expected Result:** 200 with `status` ok, `database` ok and the application version.
+- **Failure Condition:** Another status, or a missing field.
+
+### TC-57 — Unknown business and missing language
+
+- **Requirement Reference:** GEN-05, BR-21 (Should)
+- **Trace Reference:** N/A
+- **Type:** API
+- **Priority:** Required
+- **Purpose:** Public routes answer 404 for a business that does not exist and for a language the business does not have.
+- **Preconditions:** A published business whose only language is English.
+- **Input:** The public snapshot, hosted site, booking page, `llms.txt`, `index.md`, `agent.json` and availability search for slug `no-such-business`; `index.ar.md` of the English-only business.
+- **Mocks / Stubs:** None.
+- **Execution:** Send each request.
+- **Expected Result:** 404 for every unknown-business request (code `NOT_FOUND` on the API). `index.md` is 200 and `index.ar.md` is 404 for the English-only business.
+- **Failure Condition:** Any of these requests returns content.
+
 ## 4. Endpoint Coverage
 
 All endpoints are Proposed (L1SPEC §7).
 
 | Endpoint / Entry Point | Method | Test IDs | Success Case | Validation / Error Cases |
 |---|---|---|---|---|
-| `/mcp/{slug}` (`get_business_information`, `search_availability`, `create_booking`, `get_booking`) | POST | TC-33–TC-38, TC-42, TC-48, TC-51 | Tools listed and executed, stays and appointments | TC-34, TC-35, TC-29, TC-38, TC-48 |
+| `/mcp/{slug}` (`get_business_information`, `search_availability`, `create_booking`, `get_booking`, optional `cancel_booking`) | POST | TC-33–TC-38, TC-42, TC-48, TC-51, TC-53 | Tools listed and executed, stays and appointments; cancellation when the flag is on | TC-34, TC-35, TC-29, TC-38, TC-48, TC-53 |
 | `/login`, `/logout` | POST | TC-28, TC-42 | Session created | TC-28 |
 | `/api/businesses/{slug}` | GET, PATCH | TC-28 | Profile read/updated | TC-28 |
 | `/api/websites` | POST | TC-50 | Website and business created | TC-50 |
 | `/api/businesses/{slug}/offerings`, `.../offerings/{offering_id}` | GET, POST, PATCH | TC-28, TC-50, TC-52 | Offerings read/created/updated | TC-28, TC-50 |
 | `/api/businesses/{slug}/offerings/{offering_id}/base-rate` | PUT | TC-20 | Price changed everywhere | TC-28 |
-| `/api/businesses/{slug}/availability` | GET, PUT | TC-28, TC-50 | Calendar read (per night, or per day for appointments) | Gap: no test for PUT, including "units below booked" (Should) |
+| `/api/businesses/{slug}/availability` | GET, PUT | TC-28, TC-50, TC-55 | Calendar read (per night, or per day for appointments); units changed for a date range | TC-55 (below booked 409, invalid range, unknown offering) |
 | `/api/businesses/{slug}/policies/{policy_key}` | PUT | TC-28 | Policy saved | TC-28 |
 | `/api/businesses/{slug}/settings` | PATCH | TC-26 | Rate changed | TC-28 |
 | `/api/businesses/{slug}/agent-ready` | PUT | TC-23, TC-42 | Published / unpublished | TC-28 |
 | `/api/businesses/{slug}/bookings` | GET | TC-25 | Bookings with commission | TC-28 |
-| `/api/businesses/{slug}/audits`, `.../audits/{audit_id}`, `.../readiness` | POST, GET | TC-31, TC-42 | Audit runs, scores, comparison | TC-30 |
+| `/api/businesses/{slug}/audits`, `.../audits/{audit_id}`, `.../readiness` | POST, GET | TC-31, TC-42, TC-54 | Audit runs, scores, comparison; another URL is scored without changing readiness | TC-30, TC-54 |
 | `/api/businesses/{slug}/analytics/summary`, `/timeseries`, `/activity` | GET | TC-25, TC-42 | Figures reconcile | TC-28 |
-| `/api/public/businesses/{slug}` | GET | TC-20, TC-21 | Snapshot | Unknown slug: Gap |
-| `/api/public/businesses/{slug}/availability/search`, `/bookings`, `/bookings/lookup` | POST | TC-44, TC-50 | Search with alternatives; booking with channel `website`; lookup | Unknown field refused; wrong contact 404 |
-| `/sites/{slug}`, `/llms.txt`, `/index.md`, `/agent.json` | GET | TC-21–TC-24 | Same facts, public | TC-23 |
+| `/api/public/businesses/{slug}` | GET | TC-20, TC-21 | Snapshot | TC-57 (unknown slug 404) |
+| `/api/public/businesses/{slug}/availability/search`, `/bookings`, `/bookings/lookup` | POST | TC-44, TC-50 | Search with alternatives; booking with channel `website`; lookup | Unknown field refused; wrong contact 404; TC-57 (unknown slug 404 on search) |
+| `/sites/{slug}`, `/llms.txt`, `/index.md`, `/agent.json` | GET | TC-21–TC-24 | Same facts, public | TC-23, TC-57 |
 | `/sites/{slug}/book` | GET | TC-44, TC-48 | Booking page | TC-44 (unknown business 404) |
-| `/sites/{slug}/index.ar.md` | GET | TC-51, TC-52 | Arabic markdown | Gap: 404 when Arabic is not a language of the business |
+| `/sites/{slug}/index.ar.md` | GET | TC-51, TC-52 | Arabic markdown | TC-57 (404 when Arabic is not a language of the business) |
 | `/api/admin/demo/reset` | POST | TC-27, TC-28 | Clean state | TC-28 |
 | `/api/demo/chat` | POST | TC-40 | Booking via chat | Gap: LLM unavailable |
-| `/health` | GET | None | — | Gap: add a liveness test |
+| `/health` | GET | TC-56 | Status, database and version | Gap: database unreachable (503) is not tested |
 
 ## 5. Core Scenario Coverage
 
@@ -803,7 +873,7 @@ All endpoints are Proposed (L1SPEC §7).
 | Concurrent bookings | BR-07 | TC-10, TC-14, TC-15 | No overbooking |
 | Duplicate request | BR-08, EX-001 step 5 | TC-07, TC-16, TC-17, TC-36 | One booking |
 | Unauthorized lookup | BR-18 | TC-18 | No data revealed |
-| Invalid business | GEN-05, EX-001 step 1 | TC-38, TC-28 | 404 |
+| Invalid business | GEN-05, EX-001 step 1 | TC-38, TC-28, TC-57 | 404 |
 | Parity | BR-01, BR-02, BR-03 | TC-20, TC-21, TC-22, TC-32 | Same facts everywhere |
 | Audit before/after | UC-01, G3 | TC-31 | 28 → 92 |
 | Dashboard figures | UC-11, BR-14 | TC-03, TC-25, TC-27 | Reconcile exactly |
@@ -812,6 +882,9 @@ All endpoints are Proposed (L1SPEC §7).
 | Appointment booking | UC-14 | TC-45–TC-48 | One slot taken, never twice |
 | Website booking | UC-10 | TC-44 | Booking with channel `website` |
 | Translation | BR-21 | TC-51, TC-52 | Arabic text, same numbers; no stale fact |
+| Cancellation | UC-09 | TC-53 | Cancelled inside the free period only; inventory released |
+| Audit of another URL | UC-01 | TC-54 | Scored; readiness unchanged |
+| Availability edit | UC-02, BR-07 | TC-55 | Units changed, never below booked |
 
 ## 6. Coverage and Traceability
 
@@ -822,19 +895,19 @@ All endpoints are Proposed (L1SPEC §7).
 | G3, AC-003 | — | TC-31, TC-42 | Specified |
 | G4, AC-004 | — | TC-20, TC-21 | Specified |
 | G5, GEN-01–GEN-04 | — | TC-39 | Specified |
-| GEN-05 | EX-001 step 1 | TC-38 | Specified |
-| UC-01 | — | TC-09, TC-30–TC-32 | Specified |
-| UC-02 | — | TC-20 | Specified |
+| GEN-05 | EX-001 step 1 | TC-38, TC-57 | Specified |
+| UC-01 | — | TC-09, TC-30–TC-32, TC-54 | Specified |
+| UC-02 | — | TC-20, TC-55 | Specified |
 | UC-03 | — | TC-23 | Specified |
 | UC-04 | — | TC-22, TC-24 | Specified |
 | UC-05 | — | TC-33, TC-37 | Specified |
 | UC-06 | — | TC-01, TC-05, TC-42, TC-43 | Specified |
 | UC-07 | EX-001 steps 3–10 | TC-11–TC-17, TC-34–TC-36 | Specified |
 | UC-08 | — | TC-18 | Specified |
-| UC-09 (Could) | — | None | Gap: `cancel_booking` tool has no test in this document |
+| UC-09 (Could) | — | TC-53 | Specified |
 | UC-10 (Should) | — | TC-44 | Specified |
 | UC-14 (Could) | — | TC-45–TC-49 | Specified |
-| BR-21 (Should) | — | TC-51, TC-52 | Specified |
+| BR-21 (Should) | — | TC-51, TC-52, TC-57 | Specified |
 | Adding a website (L1SPEC §12, Should) | — | TC-50 | Specified |
 | UC-11 | — | TC-25 | Specified |
 | UC-12 | — | TC-26 | Specified |
@@ -858,13 +931,15 @@ All endpoints are Proposed (L1SPEC §7).
 | NFR-04 | — | TC-28, TC-30 | Specified |
 | NFR-05 | — | None | Gap: checked manually on the deployed URL |
 | NFR-06 | — | TC-41 | Specified (mobile only) |
-| NFR-07 | EX-001 step 11 | TC-37 | Specified |
+| NFR-07 | EX-001 step 11 | TC-37, TC-56 | Specified |
 
 ## 7. Known Gaps and Future Tests
 
-- Website booking, alternatives, Arabic content, the second vertical and adding a website are covered by TC-43 to TC-52. Still without a test case in this document: the `cancel_booking` tool (Could) and the audit of any public URL (Should).
-- No test for `PUT /api/businesses/{slug}/availability`, for the salon template, or for editing a translation (there is no screen for it; translations are seeded).
-- No automated test for tool response time (NFR-02 target under 2 seconds) or for `/health`.
+- Website booking, alternatives, Arabic content, the second vertical and adding a website are covered by TC-43 to TC-52; cancellation, the audit of another URL, availability edits, health and 404 cases by TC-53 to TC-57.
+- `cancel_booking` is tested on an MCP server built with the flag on, not through `/mcp/{slug}` of an application started with the flag; cancelling an appointment (`time_slot`) has no test.
+- The audit of another URL is tested against a page of the local test server only; no external website is audited.
+- No test for the salon template, for editing a translation (there is no screen for it; translations are seeded), or for `/health` when the database is unreachable.
+- No automated test for tool response time (NFR-02 target under 2 seconds).
 - AC-006 (three clean rehearsals with a real assistant) and NFR-05 (public HTTPS) are verified manually.
 - "Dashboard understandable without training" (NFR-06) cannot be verified by an automated test.
 - MCP protocol compatibility with both current and older clients is not covered; add once the SDK behaviour is confirmed (L1SPEC §5, "Verify on Day 1").

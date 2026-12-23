@@ -1,6 +1,6 @@
 # AgentDesk — L1 Specification
 
-**Version:** 2.0 · **Date:** 22 December 2026 · **Status:** Proposed
+**Version:** 2.0 · **Date:** 23 December 2026 · **Status:** In Progress
 **Purpose:** Define how AgentDesk is built: architecture, data model, API, MCP tools, algorithms and tests.
 **Source of truth:** `L0_SPEC.md` v0.1. 
 **Technical stack:** Python 3.11+, FastAPI, official MCP Python SDK v2, Pydantic v2, SQLAlchemy 2, PostgreSQL, Jinja2 + Alpine.js + Tailwind CSS, pytest.
@@ -612,6 +612,11 @@ pytest, tests written first. Real PostgreSQL (`TEST_DATABASE_URL`); the database
 | TC-49 | Seeded clinic | Bookable; hotel figures unchanged | UC-13, UC-14 |
 | TC-50 | Add a website and an offering | Created in the user's account only; can be published | UC-02, NFR-04 |
 | TC-51, TC-52 | Arabic content; edit of English text | Text translated, numbers and identifiers unchanged; stale translation dropped | BR-21, BR-02 |
+| TC-53 | Cancel inside and after the free period; without confirmation; wrong contact; tool with the flag off and on | Cancelled and inventory released only inside the period with confirmation and matching contact; tool listed only when the flag is on | UC-09, BR-07 |
+| TC-54 | Audit of another public URL; private address | Scored with eight checks, readiness unchanged; private address refused | UC-01, NFR-04 |
+| TC-55 | Owner sets units for a date range; below booked; invalid input | Units changed; 409 below booked; invalid input refused | UC-02, BR-07 |
+| TC-56 | `GET /health` | Status, database and version | NFR-07 |
+| TC-57 | Unknown business on public routes; Arabic file for an English-only business | 404 | GEN-05, BR-21 |
 
 **TC-42, the demo script.** (1) Reset; audit with AgentDesk off → 28. (2) Enable AgentDesk. (3) New audit → 92. (4) Read `agent.json`, find the MCP endpoint, connect an MCP client. (5) `get_business_information` → Sandstone, 4 room types. (6) `search_availability` 15–18 Jan, 4 guests → Family Room, 2,550. (7) `create_booking` without confirmation is refused. (8) `create_booking` with `customer_confirmed` and `expected_total: 2550` → confirmed. (9) Code matches `SBH-XXXXXX`; `get_booking` works only with the right contact. (10) Dashboard shows the AI booking within 5 s. (11) Commission saved for it is AED 459.
 
@@ -675,15 +680,15 @@ Second vertical (UC-14): Marina Smile Dental Clinic (`marina-smile-dental-clinic
 | G3 | Audit before/after | Eight weighted checks, audits tagged by switch state | `services/audit` | Audit pages, readiness API | TC-31 | Must |
 | G4 | Agent version from same data | One snapshot, pure renderers, parity check | `services/snapshot`, `content` | Agent-ready files | TC-20, TC-21 | Must |
 | G5 | Second industry without redesign | Generic tables, templates, one inventory table | `db`, `domain/verticals` | Same tools | TC-39 | Must (design) |
-| UC-01 | Run audit | §10 | `services/audit` | Audit API | TC-09, TC-30–TC-32 | Must |
-| UC-02 | Business profile | Catalog service, no cache; add website and offering (Should) | `services/catalog` | Business API/pages | TC-20, TC-50 | Must |
+| UC-01 | Run audit | §10 | `services/audit` | Audit API | TC-09, TC-30–TC-32, TC-54 | Must |
+| UC-02 | Business profile | Catalog service, no cache; add website and offering (Should) | `services/catalog` | Business API/pages | TC-20, TC-50, TC-55 | Must |
 | UC-03 | Enable agent-ready | One flag, on-demand rendering | `services/content` | `PUT agent-ready` | TC-23 | Must |
 | UC-04 | Crawler reads business | Public files; token recognition; visit logged | `services/events` | `/sites/{slug}/*` | TC-22, TC-24 | Must |
 | UC-05 | Agent gets information | Snapshot tool | `mcp/tools` | `get_business_information` | TC-33, TC-37 | Must |
 | UC-06 | Agent searches availability | Search with reasons; alternatives (Should) | `services/booking` | `search_availability` | TC-01, TC-05, TC-43 | Must |
 | UC-07 | Agent books | Booking transaction | `services/booking` | `create_booking` | TC-11–TC-17, TC-34–TC-36 | Must |
 | UC-08 | Agent retrieves booking | Code + contact | `services/booking` | `get_booking` | TC-18 | Must |
-| UC-09 | Agent cancels | Policy deadline, inventory release | `services/booking` | `cancel_booking` | (with feature) | Could |
+| UC-09 | Agent cancels | Policy deadline, inventory release | `services/booking` | `cancel_booking` | TC-53 | Could |
 | UC-10 | Human books via website | Booking page + public API, same engine, channel `website` | `web/pages`, `templates/site/book.html` | `/sites/{slug}/book`, public booking API | TC-44 | Should |
 | UC-11 | Owner dashboard | §12, §13 | `services/analytics` | Overview | TC-25, TC-42 | Must |
 | UC-12 | Settings | Commission in bps, applied on read | `services/catalog` | Settings | TC-26 | Should |
@@ -714,14 +719,14 @@ Second vertical (UC-14): Marina Smile Dental Clinic (`marina-smile-dental-clinic
 | GEN-02 | Vertical attributes | `attributes` jsonb validated by template | `domain/verticals` | — | TC-39 | Must |
 | GEN-03 | Same tool names | §8 | `mcp/tools` | Tools | TC-33, TC-39 | Must |
 | GEN-04 | Labels from template | Snapshot `labels` | `domain/verticals` | — | TC-39 | Must |
-| GEN-05 | Business id in agent endpoint | `/mcp/{slug}` | `mcp/server` | — | TC-38 | Must |
+| GEN-05 | Business id in agent endpoint | `/mcp/{slug}` | `mcp/server` | — | TC-38, TC-57 | Must |
 | NFR-01 | Demo reliability | Fallback chat, backup video, reset, rehearsals | `web/demo` | Chat | TC-40, AC-006 | Must |
 | NFR-02 | Speed | No LLM or cache in tool path; 3 s polling | — | — | TC-42 | Must |
 | NFR-03 | Correctness | Constraints; analytics on read | — | — | TC-14, TC-19, TC-25 | Must |
 | NFR-04 | Security | §14 | `services/auth` | — | TC-28, TC-30 | Must |
 | NFR-05 | Public HTTPS | Container host | Deployment | — | Day 1 check | Must |
 | NFR-06 | Usability, mobile | Plain labels; responsive site | `templates` | — | TC-41 | Must |
-| NFR-07 | Observability | `agent_events`, JSON logs, `/health` | `services/events` | — | TC-37 | Must |
+| NFR-07 | Observability | `agent_events`, JSON logs, `/health` | `services/events` | — | TC-37, TC-56 | Must |
 | NFR-08 | Resettable | Reset endpoint | `services/seed` | — | TC-27 | Must |
 
 **Additions beyond L0 (technical decisions, each serving an L0 ID):** `expected_total` and `customer_confirmed` on `create_booking` (BR-06, BR-16); `quantity` (BR-08); `accounts`, `websites`, `account_members` tables (multi-customer model requested for the SaaS; MVP seeds one account); `is_simulated` flag (UC-13); SSRF guard (NFR-04); `agent.json` (BR-01, G4).
