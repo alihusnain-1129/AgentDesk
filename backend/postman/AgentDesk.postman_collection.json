@@ -1,0 +1,2670 @@
+{
+  "info": {
+    "name": "AgentDesk Backend",
+    "description": "Requests for the AgentDesk backend: public booking API, owner dashboard API, MCP endpoint and demo administration.\n\nBefore you start:\n1. Start the app (docker compose --env-file .env.docker up -d --no-build).\n2. Postman Settings > General: turn 'SSL certificate verification' off (local certificate).\n3. Collection > Variables: set owner_password and admin_password from .env.docker.\n4. Run the folders from top to bottom. Later requests use values saved by earlier ones.\n\nEach request has a test for its status code, so the Collection Runner shows what passed.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Dates are always in the future: stays 20 to 23 days ahead, MCP examples 27 to 30 days ahead.",
+          "const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);",
+          "pm.collectionVariables.set('check_in', day(20));",
+          "pm.collectionVariables.set('check_out', day(23));",
+          "pm.collectionVariables.set('mcp_check_in', day(27));",
+          "pm.collectionVariables.set('mcp_check_out', day(30));"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "https://localhost:8443"
+    },
+    {
+      "key": "hotel_slug",
+      "value": "sandstone-boutique-hotel"
+    },
+    {
+      "key": "clinic_slug",
+      "value": "marina-smile-dental-clinic"
+    },
+    {
+      "key": "owner_email",
+      "value": "owner@sandstone-hotel.example"
+    },
+    {
+      "key": "owner_password",
+      "value": ""
+    },
+    {
+      "key": "admin_email",
+      "value": "admin@agentdesk.example"
+    },
+    {
+      "key": "admin_password",
+      "value": ""
+    },
+    {
+      "key": "csrf_token",
+      "value": ""
+    },
+    {
+      "key": "check_in",
+      "value": ""
+    },
+    {
+      "key": "check_out",
+      "value": ""
+    },
+    {
+      "key": "mcp_check_in",
+      "value": ""
+    },
+    {
+      "key": "mcp_check_out",
+      "value": ""
+    },
+    {
+      "key": "guest_email",
+      "value": ""
+    },
+    {
+      "key": "offering_id",
+      "value": ""
+    },
+    {
+      "key": "expected_total",
+      "value": ""
+    },
+    {
+      "key": "confirmation_code",
+      "value": ""
+    },
+    {
+      "key": "clinic_offering_id",
+      "value": ""
+    },
+    {
+      "key": "clinic_total",
+      "value": ""
+    },
+    {
+      "key": "slot_start",
+      "value": ""
+    },
+    {
+      "key": "booking_id",
+      "value": ""
+    },
+    {
+      "key": "new_offering_id",
+      "value": ""
+    },
+    {
+      "key": "commission_rate_bps",
+      "value": ""
+    },
+    {
+      "key": "policy_key",
+      "value": ""
+    },
+    {
+      "key": "policy_body",
+      "value": ""
+    },
+    {
+      "key": "audit_id",
+      "value": ""
+    },
+    {
+      "key": "mcp_offering_id",
+      "value": ""
+    },
+    {
+      "key": "mcp_total",
+      "value": ""
+    },
+    {
+      "key": "mcp_confirmation_code",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Health",
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/health",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Application and database status."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": ""
+    },
+    {
+      "name": "2. Public website (no login)",
+      "item": [
+        {
+          "name": "Business information",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/public/businesses/{{hotel_slug}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "public",
+                "businesses",
+                "{{hotel_slug}}"
+              ]
+            },
+            "description": "Public snapshot: profile, offerings, policies. No login."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Business information (Arabic)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/public/businesses/{{hotel_slug}}?lang=ar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "public",
+                "businesses",
+                "{{hotel_slug}}"
+              ],
+              "query": [
+                {
+                  "key": "lang",
+                  "value": "ar"
+                }
+              ]
+            },
+            "description": "Same facts with Arabic text. Numbers, prices and identifiers are not translated."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search availability (hotel stay)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/public/businesses/{{hotel_slug}}/availability/search",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "public",
+                "businesses",
+                "{{hotel_slug}}",
+                "availability",
+                "search"
+              ]
+            },
+            "description": "Stays send check_in and check_out. The first offering and its total are saved for the booking request.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"check_in\": \"{{check_in}}\",\n  \"check_out\": \"{{check_out}}\",\n  \"party_size\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "const first = pm.response.json().available[0];",
+                  "pm.collectionVariables.set('offering_id', first.offering_id);",
+                  "pm.collectionVariables.set('expected_total', first.total);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create booking (hotel stay)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/public/businesses/{{hotel_slug}}/bookings",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "public",
+                "businesses",
+                "{{hotel_slug}}",
+                "bookings"
+              ]
+            },
+            "description": "201 for a new booking, 200 when the same booking is sent again within 10 minutes (idempotent replay). Run the search first: it fills offering_id and expected_total.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"offering_id\": \"{{offering_id}}\",\n  \"check_in\": \"{{check_in}}\",\n  \"check_out\": \"{{check_out}}\",\n  \"party_size\": 2,\n  \"expected_total\": {{expected_total}},\n  \"customer\": {\"name\": \"Postman Test Guest\", \"email\": \"{{guest_email}}\"},\n  \"special_requests\": \"Late arrival\",\n  \"customer_confirmed\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 or 200', () => pm.expect(pm.response.code).to.be.oneOf([201, 200]));",
+                  "pm.collectionVariables.set('confirmation_code', pm.response.json().booking.confirmation_code);"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('guest_email', 'postman.guest' + Date.now() + '@example.com');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Look up booking",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/public/businesses/{{hotel_slug}}/bookings/lookup",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "public",
+                "businesses",
+                "{{hotel_slug}}",
+                "bookings",
+                "lookup"
+              ]
+            },
+            "description": "Needs the confirmation code and the email or phone used for the booking.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"confirmation_code\": \"{{confirmation_code}}\",\n  \"contact\": \"{{guest_email}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search availability (clinic appointment)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/public/businesses/{{clinic_slug}}/availability/search",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "public",
+                "businesses",
+                "{{clinic_slug}}",
+                "availability",
+                "search"
+              ]
+            },
+            "description": "Appointments send date. The last free time of the first service is saved for the booking request.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"{{check_in}}\",\n  \"party_size\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "const service = pm.response.json().available[0];",
+                  "pm.collectionVariables.set('clinic_offering_id', service.offering_id);",
+                  "pm.collectionVariables.set('clinic_total', service.total);",
+                  "pm.collectionVariables.set('slot_start', service.slots[service.slots.length - 1].slot_start);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create booking (clinic appointment)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/public/businesses/{{clinic_slug}}/bookings",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "public",
+                "businesses",
+                "{{clinic_slug}}",
+                "bookings"
+              ]
+            },
+            "description": "Appointments send slot_start instead of check_in and check_out.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"offering_id\": \"{{clinic_offering_id}}\",\n  \"slot_start\": \"{{slot_start}}\",\n  \"party_size\": 1,\n  \"expected_total\": {{clinic_total}},\n  \"customer\": {\"name\": \"Postman Test Guest\", \"email\": \"{{guest_email}}\"},\n  \"customer_confirmed\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 or 200', () => pm.expect(pm.response.code).to.be.oneOf([201, 200]));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('guest_email', 'postman.guest' + Date.now() + '@example.com');"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "What the hosted website calls. Bookings count as the website channel."
+    },
+    {
+      "name": "3. Errors",
+      "item": [
+        {
+          "name": "Search without dates",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/public/businesses/{{hotel_slug}}/availability/search",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "public",
+                "businesses",
+                "{{hotel_slug}}",
+                "availability",
+                "search"
+              ]
+            },
+            "description": "A stay search needs check_in and check_out.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"party_size\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400 or 422', () => pm.expect(pm.response.code).to.be.oneOf([400, 422]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown field is rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/public/businesses/{{hotel_slug}}/availability/search",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "public",
+                "businesses",
+                "{{hotel_slug}}",
+                "availability",
+                "search"
+              ]
+            },
+            "description": "Request models reject fields they do not know.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"check_in\": \"{{check_in}}\",\n  \"check_out\": \"{{check_out}}\",\n  \"party_size\": 2,\n  \"channel\": \"ai_agent\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400 or 422', () => pm.expect(pm.response.code).to.be.oneOf([400, 422]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Booking with a wrong total",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/public/businesses/{{hotel_slug}}/bookings",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "public",
+                "businesses",
+                "{{hotel_slug}}",
+                "bookings"
+              ]
+            },
+            "description": "The total is checked again at booking time.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"offering_id\": \"{{offering_id}}\",\n  \"check_in\": \"{{check_in}}\",\n  \"check_out\": \"{{check_out}}\",\n  \"party_size\": 2,\n  \"expected_total\": 1,\n  \"customer\": {\n    \"name\": \"Postman Test Guest\",\n    \"email\": \"{{guest_email}}\"\n  },\n  \"customer_confirmed\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400 or 409 or 422', () => pm.expect(pm.response.code).to.be.oneOf([400, 409, 422]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Booking without customer confirmation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/public/businesses/{{hotel_slug}}/bookings",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "public",
+                "businesses",
+                "{{hotel_slug}}",
+                "bookings"
+              ]
+            },
+            "description": "customer_confirmed must be true.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"offering_id\": \"{{offering_id}}\",\n  \"check_in\": \"{{check_in}}\",\n  \"check_out\": \"{{check_out}}\",\n  \"party_size\": 2,\n  \"expected_total\": {{expected_total}},\n  \"customer\": {\"name\": \"Postman Test Guest\", \"email\": \"{{guest_email}}\"},\n  \"customer_confirmed\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400 or 409 or 422', () => pm.expect(pm.response.code).to.be.oneOf([400, 409, 422]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lookup with the wrong contact",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/public/businesses/{{hotel_slug}}/bookings/lookup",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "public",
+                "businesses",
+                "{{hotel_slug}}",
+                "bookings",
+                "lookup"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"confirmation_code\": \"{{confirmation_code}}\",\n  \"contact\": \"someone.else@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 403 or 404', () => pm.expect(pm.response.code).to.be.oneOf([403, 404]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown business",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/public/businesses/no-such-business",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "public",
+                "businesses",
+                "no-such-business"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 404', () => pm.expect(pm.response.code).to.be.oneOf([404]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Owner API without login",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/businesses/{{hotel_slug}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "businesses",
+                "{{hotel_slug}}"
+              ]
+            },
+            "description": "Send this before signing in, or after 'Sign out', to see the 401."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401 or 200', () => pm.expect(pm.response.code).to.be.oneOf([401, 200]));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Requests that are refused, to see the error format."
+    },
+    {
+      "name": "4. Owner: sign in",
+      "item": [
+        {
+          "name": "Sign in (owner)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "login"
+              ]
+            },
+            "description": "Form login. Sets the agentdesk_session cookie, which Postman keeps for the next requests. Set owner_password in the collection variables first (SEED_OWNER_PASSWORD in .env.docker).",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "email",
+                  "value": "{{owner_email}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{owner_password}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Who am I (gets CSRF token)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "me"
+              ]
+            },
+            "description": "Returns the user, their businesses and the CSRF token. The token is saved and sent as X-CSRF-Token on every request that changes data."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.collectionVariables.set('csrf_token', pm.response.json().csrf_token);"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Run both before any other Owner folder."
+    },
+    {
+      "name": "5. Owner: business, offerings, availability, policies",
+      "item": [
+        {
+          "name": "Get business",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/businesses/{{hotel_slug}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "businesses",
+                "{{hotel_slug}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.collectionVariables.set('commission_rate_bps', pm.response.json().settings.commission_rate_bps);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update business",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/businesses/{{hotel_slug}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "businesses",
+                "{{hotel_slug}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tagline\": \"A calm boutique stay by Dubai Marina\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update settings",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/businesses/{{hotel_slug}}/settings",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "businesses",
+                "{{hotel_slug}}",
+                "settings"
+              ]
+            },
+            "description": "Sends back the current commission rate, so nothing changes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"commission_rate_bps\": {{commission_rate_bps}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List offerings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/businesses/{{hotel_slug}}/offerings",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "businesses",
+                "{{hotel_slug}}",
+                "offerings"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add offering",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/businesses/{{hotel_slug}}/offerings",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "businesses",
+                "{{hotel_slug}}",
+                "offerings"
+              ]
+            },
+            "description": "Adds an offering and opens it for sale from today. 'Reset demo data' in the Admin folder removes it.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Room {{$timestamp}}\",\n  \"description\": \"Added from Postman.\",\n  \"capacity\": 2,\n  \"units\": 2,\n  \"base_rate\": 500\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.expect(pm.response.code).to.be.oneOf([201]));",
+                  "pm.collectionVariables.set('new_offering_id', pm.response.json().offering.offering_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update offering",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/businesses/{{hotel_slug}}/offerings/{{new_offering_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "businesses",
+                "{{hotel_slug}}",
+                "offerings",
+                "{{new_offering_id}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Edited from Postman.\",\n  \"capacity\": 3\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Set base rate",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/businesses/{{hotel_slug}}/offerings/{{new_offering_id}}/base-rate",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "businesses",
+                "{{hotel_slug}}",
+                "offerings",
+                "{{new_offering_id}}",
+                "base-rate"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 550\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get availability",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/businesses/{{hotel_slug}}/availability?date_from={{check_in}}&date_to={{check_out}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "businesses",
+                "{{hotel_slug}}",
+                "availability"
+              ],
+              "query": [
+                {
+                  "key": "date_from",
+                  "value": "{{check_in}}"
+                },
+                {
+                  "key": "date_to",
+                  "value": "{{check_out}}"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Set availability",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/businesses/{{hotel_slug}}/availability",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "businesses",
+                "{{hotel_slug}}",
+                "availability"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"offering_id\": \"{{new_offering_id}}\",\n  \"date_from\": \"{{check_in}}\",\n  \"date_to\": \"{{check_out}}\",\n  \"units_total\": 4\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List policies",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/businesses/{{hotel_slug}}/policies",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "businesses",
+                "{{hotel_slug}}",
+                "policies"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "const policy = pm.response.json().policies[0];",
+                  "pm.collectionVariables.set('policy_key', policy.policy_key);",
+                  "pm.collectionVariables.set('policy_body', JSON.stringify({title: policy.title, summary: policy.summary, value: policy.value}, null, 2));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Save policy",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/businesses/{{hotel_slug}}/policies/{{policy_key}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "businesses",
+                "{{hotel_slug}}",
+                "policies",
+                "{{policy_key}}"
+              ]
+            },
+            "description": "Sends back the first policy from 'List policies' unchanged. Edit the body to change it.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{policy_body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": ""
+    },
+    {
+      "name": "6. Owner: AgentDesk publishing",
+      "item": [
+        {
+          "name": "Get AgentDesk status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/businesses/{{hotel_slug}}/agent-ready",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "businesses",
+                "{{hotel_slug}}",
+                "agent-ready"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Turn AgentDesk on (hotel)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/businesses/{{hotel_slug}}/agent-ready",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "businesses",
+                "{{hotel_slug}}",
+                "agent-ready"
+              ]
+            },
+            "description": "The MCP endpoint and the published files answer only while this is on.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"enabled\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Turn AgentDesk on (clinic)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/businesses/{{clinic_slug}}/agent-ready",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "businesses",
+                "{{clinic_slug}}",
+                "agent-ready"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"enabled\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preview published content",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/businesses/{{hotel_slug}}/agent-ready/preview?format=markdown&lang=en",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "businesses",
+                "{{hotel_slug}}",
+                "agent-ready",
+                "preview"
+              ],
+              "query": [
+                {
+                  "key": "format",
+                  "value": "markdown"
+                },
+                {
+                  "key": "lang",
+                  "value": "en"
+                }
+              ]
+            },
+            "description": "format: markdown, llms_txt, json_ld or json. lang: en or ar."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Readiness",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/businesses/{{hotel_slug}}/readiness",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "businesses",
+                "{{hotel_slug}}",
+                "readiness"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": ""
+    },
+    {
+      "name": "7. Owner: bookings and analytics",
+      "item": [
+        {
+          "name": "List bookings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/businesses/{{hotel_slug}}/bookings",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "businesses",
+                "{{hotel_slug}}",
+                "bookings"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "const code = pm.collectionVariables.get('confirmation_code');",
+                  "const mine = pm.response.json().bookings.find(b => b.confirmation_code === code);",
+                  "if (mine) pm.collectionVariables.set('booking_id', mine.booking_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List bookings (AI agent channel)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/businesses/{{hotel_slug}}/bookings?channel=ai_agent",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "businesses",
+                "{{hotel_slug}}",
+                "bookings"
+              ],
+              "query": [
+                {
+                  "key": "channel",
+                  "value": "ai_agent"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancel booking",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/businesses/{{hotel_slug}}/bookings/{{booking_id}}/cancel",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "businesses",
+                "{{hotel_slug}}",
+                "bookings",
+                "{{booking_id}}",
+                "cancel"
+              ]
+            },
+            "description": "Cancels the booking made in the Public website folder and releases its room."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Analytics summary",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/businesses/{{hotel_slug}}/analytics/summary?period=30d",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "businesses",
+                "{{hotel_slug}}",
+                "analytics",
+                "summary"
+              ],
+              "query": [
+                {
+                  "key": "period",
+                  "value": "30d"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Analytics timeseries",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/businesses/{{hotel_slug}}/analytics/timeseries?period=30d",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "businesses",
+                "{{hotel_slug}}",
+                "analytics",
+                "timeseries"
+              ],
+              "query": [
+                {
+                  "key": "period",
+                  "value": "30d"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Analytics activity",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/businesses/{{hotel_slug}}/analytics/activity",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "businesses",
+                "{{hotel_slug}}",
+                "analytics",
+                "activity"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": ""
+    },
+    {
+      "name": "8. Owner: audits",
+      "item": [
+        {
+          "name": "Start audit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/businesses/{{hotel_slug}}/audits",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "businesses",
+                "{{hotel_slug}}",
+                "audits"
+              ]
+            },
+            "description": "Starts an audit of a public page in the background. An empty body {} audits the business's own site, which is refused on localhost (URL_NOT_ALLOWED).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"url\": \"https://example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 202', () => pm.expect(pm.response.code).to.be.oneOf([202]));",
+                  "pm.collectionVariables.set('audit_id', pm.response.json().audit.audit_id || pm.response.json().audit.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List audits",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/businesses/{{hotel_slug}}/audits",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "businesses",
+                "{{hotel_slug}}",
+                "audits"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get audit",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/businesses/{{hotel_slug}}/audits/{{audit_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "businesses",
+                "{{hotel_slug}}",
+                "audits",
+                "{{audit_id}}"
+              ]
+            },
+            "description": "Send again after a few seconds until status is 'completed' or 'failed'."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": ""
+    },
+    {
+      "name": "9. Owner: add website",
+      "item": [
+        {
+          "name": "Add website",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/websites",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "websites"
+              ]
+            },
+            "description": "vertical: hotel, clinic or salon. currency: AED, USD or SAR. Limited to 10 per hour per user. 'Reset demo data' in the Admin folder removes it.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Test Salon {{$timestamp}}\",\n  \"vertical\": \"salon\",\n  \"description\": \"A fictional salon added from Postman.\",\n  \"address_line1\": \"1 Test Street\",\n  \"city\": \"Dubai\",\n  \"country_code\": \"AE\",\n  \"timezone\": \"Asia/Dubai\",\n  \"currency\": \"AED\",\n  \"email\": \"hello@postman-salon.example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.expect(pm.response.code).to.be.oneOf([201]));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": ""
+    },
+    {
+      "name": "10. Published files for AI agents",
+      "item": [
+        {
+          "name": "llms.txt",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/sites/{{hotel_slug}}/llms.txt",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "sites",
+                "{{hotel_slug}}",
+                "llms.txt"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Markdown",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/sites/{{hotel_slug}}/index.md",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "sites",
+                "{{hotel_slug}}",
+                "index.md"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Markdown (Arabic)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/sites/{{hotel_slug}}/index.ar.md",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "sites",
+                "{{hotel_slug}}",
+                "index.ar.md"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "agent.json",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/sites/{{hotel_slug}}/agent.json",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "sites",
+                "{{hotel_slug}}",
+                "agent.json"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Need AgentDesk turned on (folder 6)."
+    },
+    {
+      "name": "11. MCP (what an AI agent calls)",
+      "item": [
+        {
+          "name": "initialize",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/mcp/{{hotel_slug}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "mcp",
+                "{{hotel_slug}}"
+              ]
+            },
+            "description": "MCP handshake. The server is stateless, so the other requests also work without it.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"initialize\",\n  \"params\": {\n    \"protocolVersion\": \"2025-06-18\",\n    \"capabilities\": {},\n    \"clientInfo\": {\n      \"name\": \"postman\",\n      \"version\": \"1.0\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "tools/list",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/mcp/{{hotel_slug}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "mcp",
+                "{{hotel_slug}}"
+              ]
+            },
+            "description": "The tools an AI agent sees, with their input schemas.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/list\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "get_business_information",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/mcp/{{hotel_slug}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "mcp",
+                "{{hotel_slug}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_business_information\",\n    \"arguments\": {\n      \"language\": \"en\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "search_availability (hotel)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/mcp/{{hotel_slug}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "mcp",
+                "{{hotel_slug}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"search_availability\",\n    \"arguments\": {\n      \"check_in\": \"{{mcp_check_in}}\",\n      \"check_out\": \"{{mcp_check_out}}\",\n      \"party_size\": 2\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "const mcpResult = pm.response.json().result.structuredContent || JSON.parse(pm.response.json().result.content[0].text);",
+                  "pm.collectionVariables.set('mcp_offering_id', mcpResult.available[0].offering_id);",
+                  "pm.collectionVariables.set('mcp_total', mcpResult.available[0].total);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "create_booking (hotel)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/mcp/{{hotel_slug}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "mcp",
+                "{{hotel_slug}}"
+              ]
+            },
+            "description": "A booking made here is counted in the ai_agent channel on the dashboard.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"create_booking\",\n    \"arguments\": {\n      \"offering_id\": \"{{mcp_offering_id}}\",\n      \"check_in\": \"{{mcp_check_in}}\",\n      \"check_out\": \"{{mcp_check_out}}\",\n      \"party_size\": 2,\n      \"expected_total\": {{mcp_total}},\n      \"customer\": {\"name\": \"Postman Agent Guest\", \"email\": \"{{guest_email}}\"},\n      \"customer_confirmed\": true\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "const mcpResult = pm.response.json().result.structuredContent || JSON.parse(pm.response.json().result.content[0].text);",
+                  "pm.collectionVariables.set('mcp_confirmation_code', (mcpResult.booking || mcpResult).confirmation_code);"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('guest_email', 'postman.guest' + Date.now() + '@example.com');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "get_booking",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/mcp/{{hotel_slug}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "mcp",
+                "{{hotel_slug}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_booking\",\n    \"arguments\": {\n      \"confirmation_code\": \"{{mcp_confirmation_code}}\",\n      \"contact\": \"{{guest_email}}\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "search_availability (clinic)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/mcp/{{clinic_slug}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "mcp",
+                "{{clinic_slug}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"search_availability\",\n    \"arguments\": {\n      \"date\": \"{{mcp_check_in}}\",\n      \"party_size\": 1\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tool error: search without dates",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/mcp/{{hotel_slug}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "mcp",
+                "{{hotel_slug}}"
+              ]
+            },
+            "description": "Tool refusals come back with HTTP 200 and isError true in the result.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"search_availability\",\n    \"arguments\": {\n      \"party_size\": 2\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "JSON-RPC over HTTP. Needs AgentDesk turned on (folder 6)."
+    },
+    {
+      "name": "12. Admin: demo data",
+      "item": [
+        {
+          "name": "Sign in (admin)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "login"
+              ]
+            },
+            "description": "Set admin_password in the collection variables first (SEED_ADMIN_PASSWORD in .env.docker).",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "email",
+                  "value": "{{admin_email}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{admin_password}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Who am I (gets CSRF token)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "me"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.collectionVariables.set('csrf_token', pm.response.json().csrf_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Demo status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/admin/demo/status",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "demo",
+                "status"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reset demo data",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/admin/demo/reset",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "demo",
+                "reset"
+              ]
+            },
+            "description": "Deletes everything and seeds the demo again: removes websites, offerings and bookings added from Postman and turns AgentDesk off for both businesses."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign out",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/logout",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "logout"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Reset is last because it removes what the other folders added."
+    }
+  ]
+}

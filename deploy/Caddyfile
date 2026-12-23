@@ -1,0 +1,6 @@
+# TLS-terminating reverse proxy for the local staging rehearsal (self-signed certificate).
+# A hosting platform's own proxy plays this role in a real deployment.
+localhost {
+	tls internal
+	reverse_proxy app:8000
+}
