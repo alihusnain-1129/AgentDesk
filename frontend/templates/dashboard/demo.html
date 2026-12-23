@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% block title %}Demo admin · AgentDesk{% endblock %}
+{% block content %}
+<div x-data="{ s: null, error: '', busy: false, result: null,
+  load() { api('GET','/api/admin/demo/status').then(d => this.s = d).catch(e => this.error = e.message) },
+  reset() { if (!confirm('This deletes all bookings, events and audits and restores the demo data. Continue?')) return;
+    this.busy = true; this.error = ''; api('POST','/api/admin/demo/reset').then(d => { this.result = d; this.busy = false; this.load(); }).catch(e => { this.error = e.message + ' Your previous data is unchanged.'; this.busy = false; }) } }" x-init="load()">
+  <h1 class="text-2xl font-semibold mb-6">Demo administration</h1>
+  <p x-show="error" x-text="error" class="text-red-700 mb-3" role="alert"></p>
+  <p x-show="!s && !error" class="text-slate-400">Loading…</p>
+  <template x-if="s">
+    <div class="space-y-4 max-w-2xl">
+      <div class="bg-white rounded-lg shadow p-4 text-sm space-y-1">
+        <p>Seed version <span class="font-mono" x-text="s.seed_version"></span> · last reset <span x-text="s.last_reset_at ? when(s.last_reset_at) : 'never'"></span></p>
+        <p>Demo stay: <span x-text="s.demo_stay.check_in + ' → ' + s.demo_stay.check_out"></span></p>
+        <p>MCP endpoint: <span class="font-mono break-all" x-text="s.mcp_endpoint"></span></p></div>
+      <div class="bg-white rounded-lg shadow p-4"><h2 class="font-semibold mb-1">Demo prompt</h2><p class="italic" x-text="s.demo_prompt"></p></div>
+      <button @click="reset()" :disabled="busy || !s.demo_mode" class="bg-red-700 text-white rounded px-4 py-2 disabled:opacity-50" x-text="busy ? 'Resetting…' : 'Reset demo data'"></button>
+      <p x-show="!s.demo_mode" class="text-sm text-slate-500">DEMO_MODE is not enabled, so the reset is unavailable.</p>
+      <p x-show="result" class="text-emerald-700 text-sm" x-text="result ? 'Reset complete in ' + result.duration_ms + ' ms: ' + result.counts.bookings + ' bookings, ' + result.counts.agent_events + ' events.' : ''"></p>
+    </div>
+  </template>
+</div>
+{% endblock %}

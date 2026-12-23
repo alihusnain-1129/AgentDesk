@@ -1,0 +1,32 @@
+{% extends "base.html" %}{% block title %}Bookings · {{ biz.name }}{% endblock %}
+{% block content %}
+<div x-data="{ d: null, error: '', channel: '', cancel(b) { if (!confirm('Cancel booking ' + b.confirmation_code + '? It is released for sale.')) return; api('POST', '/api/businesses/{{ slug }}/bookings/' + b.booking_id + '/cancel').then(() => this.load()).catch(e => this.error = e.message) }, seq: 0, load() { const n = ++this.seq; this.d = null; api('GET', '/api/businesses/{{ slug }}/bookings' + (this.channel ? '?channel=' + this.channel : '')).then(d => { if (n === this.seq) this.d = d; }).catch(e => this.error = e.message) } }" x-init="load()">
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+    <h1 class="text-2xl font-semibold">Bookings</h1>
+    <select x-model="channel" @change="load()" class="border rounded px-2 py-1 text-sm" aria-label="Channel">
+      <option value="">All channels</option><option value="ai_agent">AI agent</option><option value="website">Website</option><option value="ota">OTA (simulated)</option></select>
+  </div>
+  <p x-show="error" x-text="error" class="text-red-700" role="alert"></p>
+  <p x-show="!d && !error" class="text-slate-400">Loading…</p>
+  <p x-show="d && !d.bookings.length" x-cloak class="text-slate-500">No bookings match these filters.</p>
+  <div class="bg-white rounded-lg shadow overflow-x-auto" x-show="d && d.bookings.length" x-cloak>
+    <table class="w-full text-sm whitespace-nowrap">
+      <thead class="text-left text-slate-500"><tr><th class="p-2">Made on</th><th class="p-2">Code</th><th class="p-2">Channel</th><th class="p-2">Guest</th><th class="p-2">Booked</th><th class="p-2">Dates</th><th class="p-2 text-right">Total</th><th class="p-2 text-right">Commission saved</th><th class="p-2"></th></tr></thead>
+      <tbody>
+        <template x-for="b in (d ? d.bookings : [])" :key="b.booking_id">
+          <tr class="border-t"><td class="p-2" x-text="when(b.created_at)"></td><td class="p-2 font-mono" x-text="b.confirmation_code"></td>
+            <td class="p-2" x-text="({ai_agent:'AI agent',website:'Website',ota:'OTA (simulated)'})[b.channel] + (b.agent_name ? ' · ' + b.agent_name : '')"></td>
+            <td class="p-2" x-text="b.guest_name"></td><td class="p-2" x-text="b.offering_name"></td>
+            <td class="p-2" x-text="b.check_in ? b.check_in + ' → ' + b.check_out : b.slot_start.slice(0, 16).replace('T', ' ')"></td>
+            <td class="p-2 text-right" x-text="money(b.total, b.currency)"></td>
+            <td class="p-2 text-right text-emerald-700" x-text="b.commission_saved ? money(b.commission_saved, b.currency) : '—'"></td>
+            <td class="p-2"><button x-show="b.status === 'confirmed'" class="underline text-red-700" @click="cancel(b)">Cancel</button><span x-show="b.status !== 'confirmed'" class="text-slate-400">Cancelled</span></td></tr>
+        </template>
+      </tbody>
+      <tfoot><tr class="border-t font-medium"><td class="p-2" colspan="6" x-text="d ? d.bookings.length + ' bookings' : ''"></td>
+        <td class="p-2 text-right" x-text="d ? money(d.bookings.reduce((a,b)=>a+b.total,0), d.currency) : ''"></td>
+        <td class="p-2 text-right" x-text="d ? money(d.bookings.reduce((a,b)=>a+b.commission_saved,0), d.currency) : ''"></td></tr></tfoot>
+    </table>
+  </div>
+</div>
+{% endblock %}

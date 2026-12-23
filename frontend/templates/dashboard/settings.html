@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% block title %}Settings · {{ biz.name }}{% endblock %}
+{% block content %}
+<div x-data="{ s: null, pct: 18, error: '', saved: '',
+  load() { api('GET','/api/businesses/{{ slug }}').then(d => { this.s = d.settings; this.pct = d.settings.commission_rate_bps / 100; }).catch(e => this.error = e.message) },
+  save() { this.error = ''; this.saved = ''; api('PATCH','/api/businesses/{{ slug }}/settings', { commission_rate_bps: Math.round(this.pct * 100), max_stay_nights: this.s.max_stay_nights }).then(() => this.saved = 'Settings saved.').catch(e => this.error = e.message) } }" x-init="load()">
+  <h1 class="text-2xl font-semibold mb-6">Settings</h1>
+  <p x-show="error" x-text="error" class="text-red-700 mb-3" role="alert"></p>
+  <p x-show="saved" x-text="saved" class="text-emerald-700 mb-3" role="status"></p>
+  <p x-show="!s && !error" class="text-slate-400">Loading…</p>
+  <template x-if="s">
+    <form class="bg-white rounded-lg shadow p-4 space-y-4 max-w-md" @submit.prevent="save()">
+      <label class="block text-sm">Booking platform commission rate (%)
+        <input x-model.number="pct" type="number" min="0" max="100" step="0.1" required class="mt-1 w-full border rounded px-3 py-2">
+        <span class="text-xs text-slate-500">Used to estimate what you would have paid a booking platform. Changing it updates your dashboard immediately.</span></label>
+      <label class="block text-sm">Longest stay that can be booked (nights)
+        <input x-model.number="s.max_stay_nights" type="number" min="1" max="365" required class="mt-1 w-full border rounded px-3 py-2"></label>
+      <button class="bg-slate-900 text-white rounded px-4 py-2">Save settings</button>
+    </form>
+  </template>
+</div>
+{% endblock %}

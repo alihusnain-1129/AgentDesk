@@ -1,0 +1,53 @@
+{% extends "base.html" %}{% block title %}Websites · AgentDesk{% endblock %}
+{% block content %}
+<div x-data="websites()" x-init="load()">
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-1">
+    <h1 class="text-2xl font-semibold">Websites</h1>
+    <button class="bg-slate-900 text-white rounded px-4 py-2" @click="adding = !adding" x-text="adding ? 'Close' : 'Add website'"></button>
+  </div>
+  <p class="text-slate-500 mb-6">The websites and businesses you manage.</p>
+  <form x-show="adding" x-cloak class="bg-white rounded-lg shadow p-4 mb-6 grid gap-3 sm:grid-cols-2" @submit.prevent="create()">
+    <h2 class="font-semibold sm:col-span-2">Add a website</h2>
+    <p class="text-sm text-slate-500 sm:col-span-2">AgentDesk hosts the website. It starts switched off: add what you sell on the Business data page, then enable AgentDesk.</p>
+    <label class="block text-sm">Business name<input x-model="f.name" required minlength="2" maxlength="120" class="mt-1 w-full border rounded px-3 py-2"></label>
+    <label class="block text-sm">Type of business<select x-model="f.vertical" class="mt-1 w-full border rounded px-3 py-2">
+      <option value="hotel">Hotel (stays by night)</option><option value="clinic">Clinic (appointments)</option><option value="salon">Salon (appointments)</option></select></label>
+    <label class="block text-sm sm:col-span-2">Description<textarea x-model="f.description" rows="2" maxlength="2000" class="mt-1 w-full border rounded px-3 py-2"></textarea></label>
+    <label class="block text-sm">Street address<input x-model="f.address_line1" required maxlength="200" class="mt-1 w-full border rounded px-3 py-2"></label>
+    <label class="block text-sm">City<input x-model="f.city" required maxlength="120" class="mt-1 w-full border rounded px-3 py-2"></label>
+    <label class="block text-sm">Country<select x-model="f.country_code" class="mt-1 w-full border rounded px-3 py-2">
+      <option value="AE">United Arab Emirates</option><option value="SA">Saudi Arabia</option><option value="US">United States</option></select></label>
+    <label class="block text-sm">Time zone<input x-model="f.timezone" required maxlength="64" class="mt-1 w-full border rounded px-3 py-2"></label>
+    <label class="block text-sm">Currency<select x-model="f.currency" class="mt-1 w-full border rounded px-3 py-2">
+      <option>AED</option><option>SAR</option><option>USD</option></select></label>
+    <label class="block text-sm">Contact email<input x-model="f.email" type="email" class="mt-1 w-full border rounded px-3 py-2"></label>
+    <label class="block text-sm">Contact phone<input x-model="f.phone" maxlength="32" class="mt-1 w-full border rounded px-3 py-2"></label>
+    <div class="sm:col-span-2"><button class="bg-slate-900 text-white rounded px-4 py-2" :disabled="busy">Create website</button></div>
+  </form>
+  <p x-show="error" x-text="error" class="text-red-700" role="alert"></p>
+  <p x-show="items === null && !error" class="text-slate-400">Loading…</p>
+  <p x-show="items && !items.length" x-cloak class="text-slate-500">No websites yet. Add your first one.</p>
+  <div class="grid gap-4 sm:grid-cols-2">
+    <template x-for="b in items || []" :key="b.slug">
+      <a :href="'/dashboard/' + b.slug" class="block bg-white rounded-lg shadow p-5 hover:shadow-md">
+        <h2 class="font-semibold text-lg" x-text="b.name"></h2>
+        <p class="text-sm text-slate-500" x-text="b.vertical"></p>
+        <p class="mt-2 text-sm" :class="b.agent_ready_enabled ? 'text-emerald-700' : 'text-amber-700'"
+           x-text="b.agent_ready_enabled ? 'AgentDesk is on' : 'AgentDesk is off'"></p>
+      </a>
+    </template>
+  </div>
+</div>
+<script>
+function websites() {
+  const blank = () => ({ name: '', vertical: 'hotel', description: '', address_line1: '', city: '', country_code: 'AE', timezone: 'Asia/Dubai', currency: 'AED', email: '', phone: '' });
+  return { items: null, error: '', adding: false, busy: false, f: blank(),
+    load() { return api('GET', '/api/me').then(d => this.items = d.businesses).catch(e => this.error = e.message); },
+    async create() { this.busy = true; this.error = '';
+      try { const body = Object.fromEntries(Object.entries(this.f).filter(([, v]) => v !== ''));
+            const d = await api('POST', '/api/websites', body);
+            window.location = '/dashboard/' + d.business.slug + '/business'; }
+      catch (e) { this.error = e.message; this.busy = false; } } };
+}
+</script>
+{% endblock %}

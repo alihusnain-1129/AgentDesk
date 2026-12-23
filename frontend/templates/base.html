@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf }}">
+  <title>{% block title %}AgentDesk{% endblock %}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="/static/app.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    [x-cloak]{display:none}
+    body{font-family:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+    aside{background:radial-gradient(140% 90% at 0% 0%,#1f3a5c 0%,#0f1b2d 60%,#08111e 100%)}
+    aside nav a{transition:background-color .2s,transform .2s}
+    aside nav a:hover{transform:translateX(3px)}
+    main{animation:rise .5s cubic-bezier(.2,.7,.2,1) both}
+    main .shadow{box-shadow:0 1px 2px rgba(15,27,45,.05),0 12px 28px -22px rgba(15,27,45,.45);border:1px solid #e7e9ee;transition:transform .2s,box-shadow .2s}
+    main a.shadow:hover{transform:translateY(-3px)}
+    main button{transition:transform .15s,opacity .15s,background-color .15s}
+    main button:hover:not(:disabled){transform:translateY(-1px)}
+    main input:focus,main select:focus,main textarea:focus{outline:none;border-color:#0e9f8e;box-shadow:0 0 0 4px rgba(14,159,142,.14)}
+    @keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+    @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900">
+<div class="min-h-screen md:flex">
+  <aside class="md:w-60 bg-slate-900 text-slate-200 p-4 md:min-h-screen">
+    <a href="/dashboard" class="block text-xl font-semibold text-white mb-1">AgentDesk</a>
+    <p class="text-xs text-slate-400 mb-6">The front desk for AI agents</p>
+    {% if biz %}
+    <p class="text-xs uppercase tracking-wide text-slate-400 mb-2">{{ biz.name }}</p>
+    <nav class="space-y-1 text-sm">
+      {% for key, label, path in [("overview","Overview",""),("bookings","Bookings","/bookings"),("audit","AI readiness audit","/audit"),("business","Business data","/business"),("agent_ready","Agent-ready","/agent-ready"),("settings","Settings","/settings")] %}
+      <a href="/dashboard/{{ slug }}{{ path }}" class="block rounded px-3 py-2 {{ 'bg-slate-700 text-white' if active == key else 'hover:bg-slate-800' }}">{{ label }}</a>
+      {% endfor %}
+    </nav>
+    {% endif %}
+    <nav class="mt-6 space-y-1 text-sm border-t border-slate-700 pt-4">
+      <a href="/dashboard" class="block rounded px-3 py-2 hover:bg-slate-800">All websites</a>
+      {% if demo_mode %}<a href="/demo/chat" class="block rounded px-3 py-2 hover:bg-slate-800">Fallback chat</a>{% endif %}
+      {% if user.is_admin %}<a href="/dashboard/admin/demo" class="block rounded px-3 py-2 hover:bg-slate-800">Demo admin</a>{% endif %}
+    </nav>
+    <form method="post" action="/logout" class="mt-6">
+      <p class="text-xs text-slate-400 mb-1">{{ user.email }}</p>
+      <button class="text-sm underline">Sign out</button>
+    </form>
+  </aside>
+  <main class="flex-1 p-4 md:p-8 max-w-6xl">{% block content %}{% endblock %}</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% block title %}Fallback chat · AgentDesk{% endblock %}
+{% block content %}
+<div x-data="{ businesses: [], business: '', messages: [], input: '', busy: false, error: '',
+  init() { api('GET','/api/me').then(d => { this.businesses = d.businesses; this.business = d.businesses[0]?.slug || ''; }).catch(e => this.error = e.message) },
+  send() { if (!this.input.trim() || this.busy) return; this.messages.push({ role: 'user', content: this.input }); this.input = ''; this.busy = true; this.error = '';
+    api('POST','/api/demo/chat', { business: this.business, messages: this.messages.map(m => ({ role: m.role, content: m.content })) })
+      .then(d => this.messages.push({ role: 'assistant', content: d.reply, tools: d.tool_calls })).catch(e => this.error = e.message).finally(() => this.busy = false) } }">
+  <h1 class="text-2xl font-semibold mb-1">Fallback chat</h1>
+  <p class="text-slate-500 mb-4">An assistant that books through the same MCP tools an external AI assistant uses. Use fictional guest details.</p>
+  <select x-model="business" class="border rounded px-2 py-1 text-sm mb-4" aria-label="Business"><template x-for="b in businesses" :key="b.slug"><option :value="b.slug" x-text="b.name"></option></template></select>
+  <div class="bg-white rounded-lg shadow p-4 space-y-3 min-h-[12rem]">
+    <p x-show="!messages.length" class="text-slate-500 text-sm">Ask to book a room, for example: “Book a family room for January 15–18 for 2 adults and 2 kids.”</p>
+    <template x-for="(m, i) in messages" :key="i">
+      <div><p class="text-xs text-slate-400" x-text="m.role === 'user' ? 'You' : 'Assistant'"></p>
+        <template x-for="(t, j) in m.tools || []" :key="j"><p class="text-xs font-mono rounded px-2 py-1 my-1" :class="t.is_error ? 'bg-red-50' : 'bg-slate-100'" x-text="'tool: ' + t.name + (t.is_error ? ' (error)' : '')"></p></template>
+        <p class="whitespace-pre-wrap" x-text="m.content"></p></div>
+    </template>
+    <p x-show="busy" class="text-slate-400 text-sm" role="status">Working…</p>
+  </div>
+  <p x-show="error" x-text="error" class="text-red-700 my-2" role="alert"></p>
+  <form class="flex gap-2 mt-3" @submit.prevent="send()"><input x-model="input" class="flex-1 border rounded px-3 py-2" placeholder="Type a message" aria-label="Message">
+    <button class="bg-slate-900 text-white rounded px-4 py-2" :disabled="busy">Send</button></form>
+</div>
+{% endblock %}

@@ -1,0 +1,49 @@
+# Local staging rehearsal: the production image behind an HTTPS reverse proxy, with its own PostgreSQL.
+# Usage:  docker compose --env-file .env.docker up --build     (see docs/DEPLOYMENT_GUIDE.md)
+# Secrets come from .env.docker, which is git-ignored and never committed.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: agentdesk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env.docker}
+      POSTGRES_DB: agentdesk
+    volumes:
+      - agentdesk-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentdesk -d agentdesk"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    image: agentdesk-app
+    build: .
+    env_file: .env.docker
+    environment:
+      DATABASE_URL: postgresql+psycopg://agentdesk:${POSTGRES_PASSWORD}@db:5432/agentdesk
+    depends_on:
+      db:
+        condition: service_healthy
+    # Not published to the host: the app is reachable only through the proxy, which is what makes
+    # --forwarded-allow-ips='*' safe.
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).status == 200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  proxy:
+    image: caddy:2
+    ports:
+      - "8443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  agentdesk-db:

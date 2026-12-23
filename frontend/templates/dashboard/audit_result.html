@@ -1,0 +1,41 @@
+{% extends "base.html" %}{% block title %}Audit result · {{ biz.name }}{% endblock %}
+{% block content %}
+<div x-data="{ a: null, error: '', view: 'shot', open: null,
+  poll() { api('GET','/api/businesses/{{ slug }}/audits/{{ audit_id }}').then(d => { this.a = d.audit; if (['queued','running'].includes(d.audit.status)) setTimeout(() => this.poll(), 1500); }).catch(e => this.error = e.message) } }" x-init="poll()">
+  <a class="text-sm underline" href="/dashboard/{{ slug }}/audit">← Back to audit</a>
+  <h1 class="text-2xl font-semibold my-3">Audit result</h1>
+  <p x-show="error" x-text="error" class="text-red-700" role="alert"></p>
+  <p x-show="!a && !error" class="text-slate-400">Loading…</p>
+  <template x-if="a">
+    <div>
+      <p class="text-sm text-slate-500 mb-4 break-all" x-text="a.target_url"></p>
+      <div x-show="['queued','running'].includes(a.status)" class="bg-white rounded-lg shadow p-6" role="status">
+        <p class="font-medium">Auditing…</p><p class="text-sm text-slate-500">Fetching the page, rendering it in a browser, checking and scoring. This takes up to a minute.</p></div>
+      <div x-show="a.status === 'failed'" class="bg-red-50 border border-red-200 rounded p-4" role="alert"><p x-text="a.error_message"></p><a class="underline text-sm" href="/dashboard/{{ slug }}/audit">Run again</a></div>
+      <div x-show="a.status === 'completed'">
+        <p class="text-5xl font-semibold mb-1"><span x-text="a.total_score"></span><span class="text-xl text-slate-400"> / 100</span></p>
+        <p class="text-sm text-slate-500 mb-4" x-text="'AgentDesk was ' + (a.agent_ready_enabled_at_run ? 'on' : 'off') + ' when this audit ran.'"></p>
+        <p x-show="a.render_status === 'failed'" class="bg-amber-50 border border-amber-200 rounded p-3 mb-4 text-sm">The page could not be rendered, so two checks were not evaluated. <a class="underline" href="/dashboard/{{ slug }}/audit">Run again</a>.</p>
+        <ul class="bg-white rounded-lg shadow divide-y mb-6">
+          <template x-for="r in a.results || []" :key="r.check_id">
+            <li class="p-3"><button class="w-full text-left flex justify-between gap-3" @click="open = open === r.check_id ? null : r.check_id">
+                <span><span class="font-medium" x-text="r.check_id + ' · ' + r.title"></span><br><span class="text-sm text-slate-600" x-text="r.summary"></span></span>
+                <span class="whitespace-nowrap font-semibold" :class="{pass:'text-emerald-700',partial:'text-amber-700',fail:'text-red-700',not_evaluated:'text-slate-400'}[r.status]" x-text="r.score + ' / ' + r.max_score"></span></button>
+              <div x-show="open === r.check_id" class="mt-2 text-sm"><p x-show="r.recommendation"><span class="font-medium">How AgentDesk fixes it:</span> <span x-text="r.recommendation"></span></p>
+                <pre class="mt-2 bg-slate-50 p-2 rounded overflow-x-auto text-xs" x-text="JSON.stringify(r.evidence, null, 2)"></pre></div></li>
+          </template>
+        </ul>
+        <div class="grid gap-4 lg:grid-cols-2">
+          <div class="bg-white rounded-lg shadow p-4"><div class="flex justify-between items-center mb-2"><h2 class="font-semibold">What humans see</h2>
+              <button class="text-xs underline" @click="view = view === 'shot' ? 'text' : 'shot'" x-text="view === 'shot' ? 'Show text' : 'Show screenshot'"></button></div>
+            <img x-show="view === 'shot' && a.render_status === 'ok'" :src="'/api/businesses/{{ slug }}/audits/{{ audit_id }}/screenshot'" alt="Screenshot of the rendered page" class="border rounded w-full">
+            <p x-show="a.render_status !== 'ok'" class="text-sm text-slate-500">No screenshot available.</p>
+            <pre x-show="view === 'text'" class="text-xs whitespace-pre-wrap max-h-[32rem] overflow-y-auto" x-text="a.human_view_text"></pre></div>
+          <div class="bg-white rounded-lg shadow p-4"><h2 class="font-semibold mb-2">What AI sees (no JavaScript)</h2>
+            <pre class="text-xs whitespace-pre-wrap max-h-[32rem] overflow-y-auto" x-text="a.ai_view_text"></pre></div>
+        </div>
+      </div>
+    </div>
+  </template>
+</div>
+{% endblock %}

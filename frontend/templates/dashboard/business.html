@@ -1,0 +1,83 @@
+{% extends "base.html" %}{% block title %}Business data · {{ biz.name }}{% endblock %}
+{% block content %}
+<div x-data="businessData('{{ slug }}')" x-init="load()">
+  <h1 class="text-2xl font-semibold mb-1">Business data</h1>
+  <p class="text-slate-500 mb-6">Changes appear on your website, in the agent-ready version and in agent tools immediately.</p>
+  <p x-show="error" x-text="error" class="text-red-700 mb-3" role="alert"></p>
+  <p x-show="saved" x-text="saved" class="text-emerald-700 mb-3" role="status"></p>
+  <p x-show="!b && !error" class="text-slate-400">Loading…</p>
+  <template x-if="b">
+    <div class="space-y-6">
+      <form class="bg-white rounded-lg shadow p-4 space-y-3" @submit.prevent="saveProfile()">
+        <h2 class="font-semibold">Profile</h2>
+        <label class="block text-sm">Name<input x-model="b.name" required maxlength="120" class="mt-1 w-full border rounded px-3 py-2"></label>
+        <label class="block text-sm">Tagline<input x-model="b.tagline" maxlength="160" class="mt-1 w-full border rounded px-3 py-2"></label>
+        <label class="block text-sm">Description<textarea x-model="b.description" rows="3" maxlength="2000" class="mt-1 w-full border rounded px-3 py-2"></textarea></label>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <label class="block text-sm">Email<input x-model="b.email" type="email" class="mt-1 w-full border rounded px-3 py-2"></label>
+          <label class="block text-sm">Phone<input x-model="b.phone" class="mt-1 w-full border rounded px-3 py-2"></label>
+        </div>
+        <button class="bg-slate-900 text-white rounded px-4 py-2" :disabled="busy">Save profile</button>
+      </form>
+      <div class="bg-white rounded-lg shadow p-4">
+        <h2 class="font-semibold mb-2">Offerings and base rates</h2>
+        <p x-show="!offerings.length" class="text-sm text-slate-500">No offerings yet.</p>
+        <template x-for="o in offerings" :key="o.offering_id">
+          <form class="grid gap-2 sm:grid-cols-[1fr_8rem_8rem_auto] items-end border-t py-3" @submit.prevent="saveRate(o)">
+            <div><p class="font-medium" x-text="o.name"></p><p class="text-xs text-slate-500" x-text="'Up to ' + o.capacity + ' · ' + o.default_units + ' units'"></p></div>
+            <label class="text-sm">Rate (<span x-text="currency"></span>)<input x-model.number="o.base_rate" type="number" min="0" step="0.01" required class="mt-1 w-full border rounded px-2 py-1"></label>
+            <span class="text-xs text-slate-400" x-text="'per ' + unit + (o.duration_minutes ? ' · ' + o.duration_minutes + ' min' : '')"></span>
+            <button class="border rounded px-3 py-1" :disabled="busy">Save rate</button>
+          </form>
+        </template>
+        <form class="grid gap-2 sm:grid-cols-[1fr_6rem_6rem_7rem_7rem_auto] items-end border-t pt-3" @submit.prevent="addOffering()">
+          <label class="text-sm">New offering<input x-model="n.name" required maxlength="80" placeholder="Name" class="mt-1 w-full border rounded px-2 py-1"></label>
+          <label class="text-sm">People<input x-model.number="n.capacity" type="number" min="1" max="50" required class="mt-1 w-full border rounded px-2 py-1"></label>
+          <label class="text-sm">Units<input x-model.number="n.units" type="number" min="0" max="500" required class="mt-1 w-full border rounded px-2 py-1"></label>
+          <label class="text-sm">Price (<span x-text="currency"></span>)<input x-model.number="n.base_rate" type="number" min="0" step="0.01" required class="mt-1 w-full border rounded px-2 py-1"></label>
+          <label class="text-sm" x-show="mode === 'time_slot'">Minutes<input x-model.number="n.duration_minutes" type="number" min="5" max="480" class="mt-1 w-full border rounded px-2 py-1"></label>
+          <button class="border rounded px-3 py-1" :disabled="busy">Add offering</button>
+        </form>
+        <p class="text-xs text-slate-500 mt-2" x-text="mode === 'time_slot' ? 'A new service opens for appointments from 09:00 to 17:00 for the next 30 days.' : 'A new offering opens for sale for the next 60 nights.'"></p>
+      </div>
+      <div class="bg-white rounded-lg shadow p-4 overflow-x-auto">
+        <h2 class="font-semibold mb-2">Availability (next 14 days: free / total)</h2>
+        <p x-show="!availability.length" class="text-sm text-slate-500">No dates are open for booking.</p>
+        <table class="text-xs whitespace-nowrap"><tbody>
+          <template x-for="o in availability" :key="o.offering_id"><tr class="border-t"><th class="text-left pr-3 py-1" x-text="o.name"></th>
+            <template x-for="d in o.days" :key="d.date"><td class="px-1 text-center" :class="d.units_free === 0 ? 'bg-red-100' : ''" :title="d.date" x-text="d.units_free + '/' + d.units_total"></td></template></tr></template>
+        </tbody></table>
+      </div>
+      <div class="bg-white rounded-lg shadow p-4">
+        <h2 class="font-semibold mb-2">Policies</h2>
+        <template x-for="p in policies" :key="p.policy_key">
+          <form class="grid gap-2 sm:grid-cols-[10rem_1fr_auto] items-end border-t py-3" @submit.prevent="savePolicy(p)">
+            <label class="text-sm">Title<input x-model="p.title" required maxlength="60" class="mt-1 w-full border rounded px-2 py-1"></label>
+            <label class="text-sm">Sentence shown everywhere<input x-model="p.summary" required maxlength="300" class="mt-1 w-full border rounded px-2 py-1"></label>
+            <button class="border rounded px-3 py-1" :disabled="busy">Save</button>
+          </form>
+        </template>
+      </div>
+    </div>
+  </template>
+</div>
+<script>
+function businessData(slug) {
+  const base = `/api/businesses/${slug}`;
+  const blank = () => ({ name: '', capacity: 2, units: 1, base_rate: null, duration_minutes: 60 });
+  return { b: null, offerings: [], policies: [], availability: [], currency: '', unit: '', mode: '', n: blank(), error: '', saved: '', busy: false,
+    async load() { try {
+        const [b, o, p, a] = await Promise.all([api('GET', base), api('GET', base + '/offerings'), api('GET', base + '/policies'), api('GET', base + '/availability')]);
+        this.b = b.business; this.offerings = o.offerings; this.currency = o.currency; this.unit = o.unit; this.mode = o.booking_mode; this.policies = p.policies; this.availability = a.offerings;
+      } catch (e) { this.error = e.message; } },
+    async run(fn, msg) { this.busy = true; this.error = ''; this.saved = ''; try { await fn(); this.saved = msg; } catch (e) { this.error = e.message; } this.busy = false; },
+    saveProfile() { return this.run(() => api('PATCH', base, { name: this.b.name, tagline: this.b.tagline || null, description: this.b.description, email: this.b.email || null, phone: this.b.phone || null }), 'Profile saved.'); },
+    saveRate(o) { return this.run(() => api('PUT', `${base}/offerings/${o.offering_id}/base-rate`, { amount: o.base_rate }), `${o.name} rate saved.`); },
+    addOffering() { const body = { name: this.n.name, capacity: this.n.capacity, units: this.n.units, base_rate: this.n.base_rate };
+      if (this.mode === 'time_slot') body.duration_minutes = this.n.duration_minutes;
+      return this.run(async () => { await api('POST', base + '/offerings', body); this.n = blank(); await this.load(); }, 'Offering added.'); },
+    savePolicy(p) { return this.run(() => api('PUT', `${base}/policies/${p.policy_key}`, { title: p.title, summary: p.summary, value: p.value }), `${p.title} saved.`); },
+  };
+}
+</script>
+{% endblock %}

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · AgentDesk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script><link rel="stylesheet" href="/static/site.css"></head>
+<body class="min-h-screen grid md:grid-cols-2">
+<aside class="hero hidden md:flex flex-col justify-between p-12">
+  <span class="blob blob-a" aria-hidden="true"></span><span class="blob blob-b" aria-hidden="true"></span>
+  <p class="font-display text-2xl rise">AgentDesk</p>
+  <div class="rise rise-1">
+    <p class="eyebrow"><i></i>The front desk for AI agents</p>
+    <p class="font-display text-4xl leading-tight mt-5 max-w-md">Make your business readable and bookable by AI assistants.</p>
+    <p class="mt-4 text-slate-300 max-w-md">Audit your website, publish an agent-ready version and watch AI bookings arrive.</p>
+  </div>
+  <p class="text-sm text-slate-400 rise rise-2">Bookings, revenue and commission saved, in one dashboard.</p>
+</aside>
+<main class="flex items-center justify-center p-6">
+  <form method="post" action="/login" class="card rise p-8 w-full max-w-sm space-y-4 shadow-xl">
+    <h1 class="font-display text-3xl font-semibold">AgentDesk</h1>
+    <p class="text-sm muted">Sign in to your dashboard.</p>
+    {% if error %}<p role="alert" class="text-sm text-red-800 bg-red-50 border border-red-200 rounded-xl p-3">{{ error }}</p>{% endif %}
+    <label class="label">Email<input name="email" type="email" required autofocus class="field"></label>
+    <label class="label">Password<input name="password" type="password" required class="field"></label>
+    <button class="btn btn-primary w-full">Sign in</button>
+  </form>
+</main>
+</body></html>
