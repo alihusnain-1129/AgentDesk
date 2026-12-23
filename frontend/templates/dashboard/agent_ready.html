@@ -1,0 +1,37 @@
+{% extends "base.html" %}{% block title %}Agent-ready · {{ biz.name }}{% endblock %}
+{% block content %}
+<div x-data="{ s: null, error: '', busy: false, tab: 'markdown', preview: '', note: '',
+  load() { api('GET','/api/businesses/{{ slug }}/agent-ready').then(d => { this.s = d; this.show(this.tab); }).catch(e => this.error = e.message) },
+  show(t) { this.tab = t; this.preview = 'Loading…'; api('GET','/api/businesses/{{ slug }}/agent-ready/preview?format=' + t).then(d => this.preview = d.content).catch(e => this.preview = e.message) },
+  toggle() { const on = !this.s.enabled; if (!confirm(on ? 'Your business information will be published for AI agents and they will be able to book. Continue?' : 'Turn AgentDesk off? AI agents will no longer be able to read or book.')) return;
+    this.busy = true; this.error = ''; api('PUT','/api/businesses/{{ slug }}/agent-ready', { enabled: on }).then(d => { this.s = d; this.busy = false;
+      if (on) api('POST','/api/businesses/{{ slug }}/audits', {}).then(a => this.note = a.audit.audit_id).catch(() => {}); }).catch(e => { this.error = e.message; this.busy = false; }) } }" x-init="load()">
+  <h1 class="text-2xl font-semibold mb-1">Agent-ready version</h1>
+  <p class="text-slate-500 mb-6">The same business information as your website, in the formats AI agents read, plus a booking interface they can use.</p>
+  <p x-show="error" x-text="error" class="text-red-700 mb-3" role="alert"></p>
+  <p x-show="!s && !error" class="text-slate-400">Loading…</p>
+  <template x-if="s">
+    <div class="space-y-6">
+      <div class="bg-white rounded-lg shadow p-4 flex flex-wrap items-center justify-between gap-3">
+        <div><p class="font-semibold" x-text="s.enabled ? 'AgentDesk is on' : 'AgentDesk is off'"></p>
+          <p class="text-sm text-slate-500" x-text="s.enabled ? 'AI agents can read and book.' : 'This is what will be published. It is not public yet.'"></p>
+          <p x-show="note" class="text-sm mt-1">A new audit has started. <a class="underline" :href="'/dashboard/{{ slug }}/audit/' + note">See the result</a>.</p></div>
+        <button @click="toggle()" :disabled="busy" class="rounded px-4 py-2 text-white" :class="s.enabled ? 'bg-slate-500' : 'bg-emerald-700'" x-text="s.enabled ? 'Turn off' : 'Enable AgentDesk'"></button>
+      </div>
+      <div class="bg-white rounded-lg shadow p-4"><h2 class="font-semibold mb-2">Public addresses</h2>
+        <dl class="text-sm space-y-1">
+          <template x-for="[label, key] in [['Website','website'],['llms.txt','llms_txt'],['Markdown','markdown'],['JSON','json'],['MCP endpoint (for AI assistants)','mcp_endpoint']]" :key="key">
+            <div class="flex flex-wrap justify-between gap-2"><dt class="text-slate-500" x-text="label"></dt><dd class="font-mono break-all" x-text="s.urls[key]"></dd></div></template>
+        </dl>
+        <p class="text-sm text-slate-500 mt-3">To connect Claude: Settings → Connectors → Add custom connector → paste the MCP endpoint → choose “No sign-in”.</p></div>
+      <div class="bg-white rounded-lg shadow p-4"><h2 class="font-semibold mb-2">Preview</h2>
+        <div class="flex flex-wrap gap-2 mb-3 text-sm">
+          <template x-for="[t, label] in [['markdown','Markdown'],['llms_txt','llms.txt'],['json_ld','Structured data'],['json','JSON']]" :key="t">
+            <button @click="show(t)" class="border rounded px-3 py-1" :class="tab === t ? 'bg-slate-900 text-white' : ''" x-text="label"></button></template>
+        </div>
+        <pre class="text-xs whitespace-pre-wrap bg-slate-50 p-3 rounded max-h-[32rem] overflow-y-auto" x-text="preview"></pre>
+        <p class="text-xs text-slate-400 mt-2" x-text="'Content version ' + s.content_version"></p></div>
+    </div>
+  </template>
+</div>
+{% endblock %}

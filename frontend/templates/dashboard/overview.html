@@ -1,0 +1,101 @@
+{% extends "base.html" %}{% block title %}Overview · {{ biz.name }}{% endblock %}
+{% block content %}
+<div x-data="overview('{{ slug }}')" x-init="start()">
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+    <h1 class="text-2xl font-semibold">Overview</h1>
+    <select x-model="period" @change="load()" class="border rounded px-2 py-1 text-sm" aria-label="Period">
+      <option value="7d">Last 7 days</option><option value="30d">Last 30 days</option><option value="all">All time</option>
+    </select>
+  </div>
+  <p x-show="error" x-text="error" class="text-amber-700 text-sm mb-3" role="status"></p>
+  <p x-show="s && !enabled" x-cloak class="bg-amber-50 border border-amber-200 rounded p-3 mb-4 text-sm">
+    AgentDesk is off. <a class="underline" href="/dashboard/{{ slug }}/agent-ready">Turn it on</a> to let AI agents read and book.</p>
+  <p x-show="!s && !error" class="text-slate-400">Loading…</p>
+  <template x-if="s">
+    <div>
+      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
+        <div class="bg-white rounded-lg shadow p-4"><p class="text-sm text-slate-500">Total bookings</p>
+          <p class="text-2xl font-semibold" x-text="s.bookings.total.count"></p><p class="text-xs text-slate-400" x-text="money(s.bookings.total.revenue, s.currency) + ' revenue'"></p></div>
+        <div class="bg-white rounded-lg shadow p-4"><p class="text-sm text-slate-500">Revenue from AI agents</p>
+          <p class="text-2xl font-semibold" x-text="money(s.ai.revenue, s.currency)"></p><p class="text-xs text-slate-400" x-text="s.ai.bookings + ' bookings made by AI agents'"></p></div>
+        <div class="bg-white rounded-lg shadow p-4"><p class="text-sm text-slate-500">Commission saved</p>
+          <p class="text-2xl font-semibold text-emerald-700" x-text="money(s.ai.commission_saved, s.currency)"></p><p class="text-xs text-slate-400" x-text="'What a booking platform would have charged at ' + (s.commission_rate_bps / 100) + '%'"></p></div>
+        <div class="bg-white rounded-lg shadow p-4"><p class="text-sm text-slate-500">AI readiness score</p>
+          <p class="text-2xl font-semibold" x-text="s.readiness ? s.readiness.score + ' / 100' : 'Not audited yet'"></p><a class="text-xs underline" href="/dashboard/{{ slug }}/audit">Open audit</a></div>
+      </div>
+      <div class="grid gap-4 lg:grid-cols-3 mb-6">
+        <div class="bg-white rounded-lg shadow p-4"><h2 class="font-semibold mb-2">Bookings by channel</h2>
+          <table class="w-full text-sm"><tbody>
+            <template x-for="c in [['ai_agent','AI agent'],['website','Website'],['ota','OTA (simulated)']]" :key="c[0]">
+              <tr class="border-t"><td class="py-1" x-text="c[1]"></td><td class="text-right" x-text="s.bookings.by_channel[c[0]].count"></td>
+                <td class="text-right" x-text="money(s.bookings.by_channel[c[0]].revenue, s.currency)"></td></tr></template>
+          </tbody></table></div>
+        <div class="bg-white rounded-lg shadow p-4"><h2 class="font-semibold mb-2">AI activity</h2>
+          <dl class="text-sm space-y-1">
+            <div class="flex justify-between"><dt>Known AI crawler visits</dt><dd x-text="s.agent_activity.crawler_visits"></dd></div>
+            <div class="flex justify-between"><dt>MCP tool calls</dt><dd x-text="s.agent_activity.tool_calls"></dd></div>
+            <div class="flex justify-between"><dt>Availability searches</dt><dd x-text="s.agent_activity.availability_searches"></dd></div>
+            <div class="flex justify-between"><dt>Bookings by AI agents</dt><dd x-text="s.ai.bookings"></dd></div>
+            <div class="flex justify-between"><dt>Searches that became bookings</dt><dd x-text="Math.round(s.ai.search_to_booking_rate * 100) + '%'"></dd></div>
+          </dl>
+          <p class="text-xs text-slate-400 mt-2">A crawler visit means a bot read a page. It is not a booking.</p></div>
+        <div class="bg-white rounded-lg shadow p-4"><h2 class="font-semibold mb-2">Top agents and crawlers</h2>
+          <ul class="text-sm space-y-1">
+            <template x-for="a in agents" :key="'a'+a.agent_name"><li class="flex justify-between"><span x-text="a.agent_name"></span><span x-text="a.tool_calls + ' tool calls'"></span></li></template>
+            <template x-for="c in crawlers" :key="'c'+c.agent_name"><li class="flex justify-between text-slate-500"><span x-text="c.agent_name"></span><span x-text="c.visits + ' visits'"></span></li></template>
+          </ul></div>
+      </div>
+      <div class="bg-white rounded-lg shadow p-4 mb-6"><h2 class="font-semibold mb-2">AI activity over time</h2><canvas id="chart" height="80"></canvas></div>
+      <div class="bg-white rounded-lg shadow p-4"><h2 class="font-semibold mb-2">Recent activity</h2>
+        <p x-show="s.contains_simulated_data" class="text-xs text-slate-400 mb-2">Includes simulated history.</p>
+        <p x-show="!items.length" class="text-sm text-slate-500">No AI activity yet. Turn on AgentDesk so agents can find you.</p>
+        <ul aria-live="polite" class="divide-y text-sm">
+          <template x-for="(i, n) in items" :key="n + i.kind + i.occurred_at + i.agent_name">
+            <li class="py-2 flex justify-between gap-3" :class="fresh.has(i.occurred_at) ? 'bg-emerald-50' : ''">
+              <span x-text="describe(i)"></span><span class="text-slate-400 whitespace-nowrap" x-text="when(i.occurred_at)"></span></li>
+          </template>
+        </ul></div>
+    </div>
+  </template>
+</div>
+<script>
+function overview(slug) {
+  let chart = null;  // kept outside Alpine's reactive state: Chart.js breaks when proxied
+  return {
+    s: null, items: [], agents: [], crawlers: [], period: '30d', error: '', enabled: true, fresh: new Set(), seen: null,
+    start() { this.load(); setInterval(() => { if (!document.hidden) this.load(); }, 3000);
+              api('GET', `/api/businesses/${slug}`).then(d => this.enabled = d.settings.agent_ready_enabled).catch(() => {}); },
+    async load() {
+      try {
+        const [s, a] = await Promise.all([api('GET', `/api/businesses/${slug}/analytics/summary?period=${this.period}`),
+                                          api('GET', `/api/businesses/${slug}/analytics/activity`)]);
+        const keys = new Set(a.items.map(i => i.occurred_at));
+        if (this.seen) { this.fresh = new Set([...keys].filter(k => !this.seen.has(k))); setTimeout(() => this.fresh = new Set(), 4000); }
+        const changed = !this.s || this.s.agent_activity.tool_calls !== s.agent_activity.tool_calls || this.s.bookings.total.count !== s.bookings.total.count;
+        this.seen = keys; this.s = s; this.items = a.items; this.agents = a.agents; this.crawlers = a.crawlers; this.error = '';
+        if (changed) this.drawChart();
+      } catch (e) { this.error = 'Reconnecting… ' + e.message; }
+    },
+    async drawChart() {
+      const d = await api('GET', `/api/businesses/${slug}/analytics/timeseries?period=${this.period === 'all' ? '30d' : this.period}`);
+      await this.$nextTick();
+      const el = document.getElementById('chart'); if (!el) return;
+      if (chart) chart.destroy();
+      chart = new Chart(el, { type: 'line', data: { labels: d.timeseries.map(r => r.date.slice(5)), datasets: [
+        { label: 'Crawler visits', data: d.timeseries.map(r => r.crawler_visits), borderColor: '#64748b', tension: .3 },
+        { label: 'MCP tool calls', data: d.timeseries.map(r => r.tool_calls), borderColor: '#0f766e', tension: .3 },
+        { label: 'AI bookings', data: d.timeseries.map(r => r.ai_bookings), borderColor: '#b45309', tension: .3 }] },
+        options: { animation: false, plugins: { legend: { position: 'bottom' } } } });
+    },
+    describe(i) {
+      if (i.kind === 'booking') {
+        const via = { ai_agent: 'via AI agent' + (i.agent_name ? ' (' + i.agent_name + ')' : ''), website: 'via website', ota: 'via OTA (simulated)' }[i.channel];
+        return `New booking ${via}: ${i.offering_name}, ${i.total}` + (i.commission_saved ? `, ${i.commission_saved} commission saved` : '');
+      }
+      if (i.kind === 'tool_call') return `${i.agent_name} called ${i.tool_name}` + (i.status === 'error' ? ` (error: ${i.error_code})` : '');
+      return `${i.agent_name} read ${i.path}`;
+    },
+  };
+}
+</script>
+{% endblock %}

@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ snap.business.name }}</title>
+  <meta name="description" content="{{ snap.business.summary }}">
+  {% if snap.links.markdown %}
+  <link rel="alternate" type="text/markdown" href="{{ snap.links.markdown }}" title="{{ snap.business.name }} (Markdown)">
+  {% if snap.links.markdown_ar %}<link rel="alternate" type="text/markdown" hreflang="ar" href="{{ snap.links.markdown_ar }}">{% endif %}
+  <link rel="alternate" type="application/json" href="{{ snap.links.json }}">
+  <link rel="describedby" href="{{ snap.links.llms_txt }}">
+  <script type="application/ld+json">{{ json_ld | safe }}</script>
+  {% endif %}
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/static/site.css">
+</head>
+<body>
+{% set book_url = "/sites/" ~ snap.business.slug ~ "/book" %}
+<nav class="topbar">
+  <div class="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between gap-4">
+    <span class="font-display text-lg truncate">{{ snap.business.name }}</span>
+    <div class="hidden sm:flex items-center gap-6">
+      <a class="navlink" href="#about">About</a>
+      <a class="navlink" href="#rooms">{{ snap.labels.offering_plural | capitalize }}</a>
+      <a class="navlink" href="#policies">Policies</a>
+      <a class="navlink" href="#contact">Contact</a>
+    </div>
+    <a class="btn btn-primary btn-sm" href="{{ book_url }}" aria-label="Book online">Book</a>
+  </div>
+</nav>
+
+<header class="hero px-4 pt-16 pb-20 md:pt-24 md:pb-28 text-center">
+  <span class="blob blob-a" aria-hidden="true"></span><span class="blob blob-b" aria-hidden="true"></span>
+  <p class="rise"><span class="eyebrow"><i></i>{{ snap.business.address.city }}</span></p>
+  <h1 class="font-display rise rise-1 mt-5 text-4xl md:text-6xl font-semibold max-w-3xl mx-auto leading-tight">{{ snap.business.name }}</h1>
+  {% if snap.business.tagline %}<p class="rise rise-2 mt-4 text-lg md:text-xl text-slate-300 max-w-xl mx-auto">{{ snap.business.tagline }}</p>{% endif %}
+  <p class="rise rise-3 mt-8 flex flex-wrap items-center justify-center gap-3">
+    <a class="btn btn-light" href="/sites/{{ snap.business.slug }}/book">Book now <span class="arrow" aria-hidden="true">→</span></a>
+    <a class="btn text-white border border-white/25 hover:bg-white/10" href="#rooms">See {{ snap.labels.offering_plural }}</a>
+  </p>
+  <p class="rise rise-4 mt-6 text-sm text-slate-400">{{ snap.booking.payment_note }}</p>
+</header>
+
+<main class="max-w-6xl mx-auto px-4 py-12 md:py-16 space-y-16">
+  <section id="about" class="rise grid gap-8 md:grid-cols-5 items-start scroll-mt-20">
+    <div class="md:col-span-3">
+      <p class="section-kicker">Welcome</p>
+      <h2 class="font-display section-title mt-1 mb-3">About</h2>
+      <p class="text-lg leading-relaxed muted">{{ snap.business.description }}</p>
+    </div>
+    {% if snap.business.amenities %}
+    <div class="md:col-span-2 card p-5">
+      <p class="text-sm font-semibold mb-3">Good to know</p>
+      <div class="flex flex-wrap gap-2">
+        {% for a in snap.business.amenities %}<span class="chip"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>{{ a }}</span>{% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </section>
+
+  {# Offerings and rates are rendered in the browser ON PURPOSE (like a typical booking widget), so the
+     readiness audit has a real gap to detect. Do not server-render them: the audit scores depend on it. #}
+  <section id="rooms" data-slug="{{ snap.business.slug }}" data-book="{{ book_url }}" class="scroll-mt-20">
+    <p class="section-kicker">Live prices</p>
+    <h2 class="font-display section-title mt-1 mb-6">{{ snap.labels.offering_plural | capitalize }} and rates</h2>
+    <div id="rooms-list" class="grid gap-5 sm:grid-cols-2 lg:grid-cols-4" aria-live="polite">
+      <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton hidden sm:block"></div><div class="skeleton hidden lg:block"></div>
+    </div>
+  </section>
+
+  <section id="policies" class="scroll-mt-20">
+    <p class="section-kicker">Before you book</p>
+    <h2 class="font-display section-title mt-1 mb-6">Policies</h2>
+    <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {% for p in snap.policies %}
+      <li class="card card-hover p-5 flex gap-4 rise" style="animation-delay: {{ loop.index0 * 60 }}ms">
+        <span class="icon-badge" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l2.5 2.5"/></svg></span>
+        <p><span class="font-semibold">{{ p.title }}:</span> <span class="muted">{{ p.summary }}</span></p>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <section id="contact" class="scroll-mt-20">
+    <div class="card overflow-hidden grid md:grid-cols-2">
+      <div class="p-6 md:p-8">
+        <p class="section-kicker">Find us</p>
+        <h2 class="font-display section-title mt-1 mb-4">Location and contact</h2>
+        <p class="flex gap-3 items-start mb-3"><span class="icon-badge" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.1 7-11a7 7 0 10-14 0c0 4.9 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg></span><span class="pt-2">{{ snap.business.address.formatted }}</span></p>
+        {% if snap.business.contact.phone_display %}<p class="flex gap-3 items-start mb-3"><span class="icon-badge" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/></svg></span><span class="pt-2">Phone: <a class="font-semibold underline decoration-dotted underline-offset-4" href="tel:{{ snap.business.contact.phone }}">{{ snap.business.contact.phone_display }}</a></span></p>{% endif %}
+        {% if snap.business.contact.email %}<p class="flex gap-3 items-start"><span class="icon-badge" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></span><span class="pt-2 break-all">Email: <a class="font-semibold underline decoration-dotted underline-offset-4" href="mailto:{{ snap.business.contact.email }}">{{ snap.business.contact.email }}</a></span></p>{% endif %}
+      </div>
+      <div class="hero p-6 md:p-8 flex flex-col justify-center items-start">
+        <span class="blob blob-a" aria-hidden="true"></span>
+        <p class="font-display text-2xl">Ready when you are.</p>
+        <p class="mt-2 text-slate-300">Check live availability and get your confirmation code in a minute.</p>
+        <a class="btn btn-light mt-5" href="{{ book_url }}">Check availability <span class="arrow" aria-hidden="true">→</span></a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="border-t border-[color:var(--line)] text-center text-sm muted py-8 px-4">
+  {{ snap.business.name }}
+  {% if snap.links.llms_txt %} · <a class="underline" href="{{ snap.links.llms_txt }}">For AI agents: machine-readable version</a>{% endif %}
+</footer>
+<script>
+(async function () {
+  const section = document.getElementById('rooms');
+  const box = document.getElementById('rooms-list');
+  const slug = section.dataset.slug;
+  const el = (tag, cls, text) => { const n = document.createElement(tag); n.className = cls; n.textContent = text; return n; };
+  try {
+    const res = await fetch('/api/public/businesses/' + slug, { cache: 'no-store' });
+    if (!res.ok) throw new Error();
+    const snap = await res.json();
+    box.replaceChildren();
+    if (!snap.offerings.length) { box.append(el('p', 'muted', 'Details will be listed here soon.')); return; }
+    snap.offerings.forEach((o, i) => {
+      const card = el('article', 'card card-hover rise p-5 flex flex-col gap-2', '');
+      card.style.animationDelay = (i * 80) + 'ms';
+      card.append(el('h3', 'font-display text-xl font-semibold', o.name), el('p', 'text-sm muted', o.description),
+                  el('p', 'price text-lg mt-1', o.price_text));
+      const tags = el('div', 'flex flex-wrap gap-2', '');
+      tags.append(el('span', 'chip', o.capacity_text));
+      if (o.duration_minutes) tags.append(el('span', 'chip', o.duration_minutes + ' minutes'));
+      for (const inc of o.inclusions) tags.append(el('span', 'chip chip-accent', inc));
+      for (const d of Object.values(o.details)) tags.append(el('span', 'chip', d));
+      const book = el('a', 'btn btn-ghost btn-sm mt-auto self-start', 'Book');
+      book.href = section.dataset.book;
+      book.setAttribute('aria-label', 'Book ' + o.name);
+      card.append(tags, book);
+      box.append(card);
+    });
+  } catch (e) {
+    box.replaceChildren(el('p', 'text-red-700', 'This section could not be loaded. Reload the page to try again.'));
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Book · {{ snap.business.name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/static/site.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+  <style>[x-cloak]{display:none}</style>
+</head>
+<body>
+<nav class="topbar">
+  <div class="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between gap-4">
+    <a class="navlink flex items-center gap-2" href="/sites/{{ snap.business.slug }}"><span aria-hidden="true">←</span> Back to website</a>
+    <span class="chip chip-accent">Secure booking</span>
+  </div>
+</nav>
+<header class="hero px-4 py-12 text-center">
+  <span class="blob blob-a" aria-hidden="true"></span><span class="blob blob-b" aria-hidden="true"></span>
+  <p class="rise"><span class="eyebrow"><i></i>Book online</span></p>
+  <h1 class="font-display rise rise-1 mt-4 text-3xl md:text-5xl font-semibold"><a href="/sites/{{ snap.business.slug }}">{{ snap.business.name }}</a></h1>
+  <p class="rise rise-2 mt-3 text-slate-300">{{ snap.booking.payment_note }}</p>
+</header>
+{# The data-* attributes carry server values into the script below; nothing is written into JavaScript source. #}
+<main class="max-w-3xl mx-auto px-4 pb-16 space-y-6" x-data="bookingPage($el.dataset)" x-cloak
+      data-slug="{{ snap.business.slug }}" data-mode="{{ snap.booking.mode }}" data-currency="{{ snap.business.currency }}"
+      data-party="{{ snap.labels.party_plural }}" data-today="{{ today }}">
+
+  <form class="card rise p-5 -mt-8 relative z-10 shadow-xl grid gap-4 sm:grid-cols-4 items-end" @submit.prevent="search()" x-show="!booking">
+    <template x-if="mode === 'date_range'">
+      <label class="label">Check-in<input type="date" x-model="checkIn" :min="today" required class="field"></label>
+    </template>
+    <template x-if="mode === 'date_range'">
+      <label class="label">Check-out<input type="date" x-model="checkOut" :min="checkIn || today" required class="field"></label>
+    </template>
+    <template x-if="mode === 'time_slot'">
+      <label class="label sm:col-span-2">Date<input type="date" x-model="day" :min="today" required class="field"></label>
+    </template>
+    <label class="label">Number of <span x-text="partyLabel"></span><input type="number" x-model.number="party" min="1" max="50" required class="field"></label>
+    <button class="btn btn-primary" :disabled="busy">Check availability</button>
+  </form>
+
+  <p x-show="error" x-transition x-text="error" class="rounded-xl border border-red-200 bg-red-50 text-red-800 px-4 py-3" role="alert"></p>
+  <p x-show="busy" class="muted" role="status"><span class="spinner" aria-hidden="true"></span> Working…</p>
+
+  <section x-show="result && !choice && !booking" class="space-y-3">
+    <p x-show="result && !result.available.length" class="card p-5 muted">Nothing is available for this request.</p>
+    <template x-for="a in (result ? result.available : [])" :key="a.offering_id">
+      <article class="card card-hover pop p-5">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="font-display text-xl font-semibold" x-text="a.name"></h2>
+          <p class="price text-lg" x-text="money(a.total) + (mode === 'date_range' ? ' for ' + result.nights + ' nights' : '')"></p>
+        </div>
+        <template x-if="mode === 'date_range'">
+          <button class="btn btn-primary btn-sm mt-4" @click="choose(a, null)" x-text="'Choose ' + a.name"></button>
+        </template>
+        <template x-if="mode === 'time_slot'">
+          <div class="mt-3 flex flex-wrap gap-2">
+            <template x-for="s in a.slots" :key="s.slot_start">
+              <button class="slot" @click="choose(a, s)" x-text="clock(s.slot_start)" :aria-label="a.name + ' at ' + clock(s.slot_start)"></button>
+            </template>
+          </div>
+        </template>
+      </article>
+    </template>
+    <div x-show="result && result.alternatives.length" class="pop rounded-2xl border border-amber-200 bg-amber-50 p-5">
+      <p class="font-semibold mb-3">Nearest available dates</p>
+      <div class="flex flex-wrap gap-2">
+        <template x-for="alt in (result ? result.alternatives : [])" :key="alt.date || alt.check_in">
+          <button class="slot text-left" @click="useAlternative(alt)"
+                  x-text="alt.date ? alt.date + ' · ' + alt.name : alt.check_in + ' → ' + alt.check_out + ' · ' + alt.name + ' · ' + money(alt.total)"></button>
+        </template>
+      </div>
+    </div>
+  </section>
+
+  <form x-show="choice && !booking" x-transition.opacity class="card p-6 space-y-4" @submit.prevent="book()">
+    <h2 class="font-display text-xl font-semibold">Your details</h2>
+    <p class="chip chip-accent !rounded-xl !py-2" x-text="summary()"></p>
+    <label class="label">Full name<input x-model="name" required minlength="2" maxlength="120" autocomplete="name" class="field"></label>
+    <div class="grid gap-3 sm:grid-cols-2">
+      <label class="label">Email<input type="email" x-model="email" autocomplete="email" class="field"></label>
+      <label class="label">Phone<input x-model="phone" maxlength="32" autocomplete="tel" class="field"></label>
+    </div>
+    <p class="text-xs muted">Give an email address or a phone number. You need it to look up your booking.</p>
+    <label class="label">Special requests (optional)<textarea x-model="requests" maxlength="500" rows="2" class="field"></textarea></label>
+    <label class="flex items-start gap-3 text-sm rounded-xl border border-[color:var(--line)] p-3"><input type="checkbox" x-model="confirmed" required class="mt-1 h-4 w-4 accent-teal-600">
+      <span x-text="'I confirm this booking for ' + money(choice ? choice.offer.total : 0) + ', to be paid at the property.'"></span></label>
+    <div class="flex gap-2">
+      <button class="btn btn-primary" :disabled="busy">Confirm booking</button>
+      <button type="button" class="btn btn-ghost" @click="choice = null">Back</button>
+    </div>
+  </form>
+
+  <section x-show="booking" class="card p-8 -mt-8 relative z-10 shadow-xl text-center space-y-3" role="status">
+    <template x-if="booking"><div class="check-ring" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></div></template>
+    <h2 class="font-display text-2xl font-semibold">Booking confirmed</h2>
+    <p>Your confirmation code is</p>
+    <p class="text-3xl font-mono font-bold tracking-widest text-[color:var(--accent-deep)]" x-text="booking ? booking.confirmation_code : ''"></p>
+    <p x-text="booking ? booking.offering.name + ' · ' + (booking.check_in ? booking.check_in + ' → ' + booking.check_out : booking.slot_start.slice(0, 10) + ' at ' + clock(booking.slot_start)) : ''"></p>
+    <p x-text="booking ? money(booking.total) + '. ' + booking.payment.note : ''"></p>
+    <p class="text-sm muted">Keep this code. With the email or phone you gave, it identifies your booking.</p>
+  </section>
+</main>
+<script>
+function bookingPage(data) {
+  const api = '/api/public/businesses/' + data.slug;
+  async function post(path, body) {
+    const res = await fetch(api + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) { const e = new Error(json?.error?.message || 'Something went wrong. Please try again.'); e.code = json?.error?.code; throw e; }
+    return json;
+  }
+  return {
+    mode: data.mode, today: data.today, partyLabel: data.party, checkIn: '', checkOut: '', day: '', party: data.mode === 'time_slot' ? 1 : 2,
+    result: null, choice: null, booking: null, busy: false, error: '',
+    name: '', email: '', phone: '', requests: '', confirmed: false,
+    money(amount) { return data.currency + ' ' + Number(amount || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }); },
+    clock(iso) { return iso.slice(11, 16); },
+    request() { return this.mode === 'date_range' ? { check_in: this.checkIn, check_out: this.checkOut, party_size: this.party }
+                                                  : { date: this.day, party_size: this.party }; },
+    async run(fn) { this.busy = true; this.error = ''; try { await fn(); } catch (e) { this.error = e.message; if (e.code === 'PRICE_CHANGED' || e.code === 'NO_AVAILABILITY') { this.choice = null; this.result = await post('/availability/search', this.request()).catch(() => null); } } this.busy = false; },
+    search() { this.choice = null; return this.run(async () => { this.result = await post('/availability/search', this.request()); }); },
+    choose(offer, slot) { this.choice = { offer, slot }; this.confirmed = false; this.error = ''; },
+    useAlternative(alt) { if (alt.date) this.day = alt.date; else { this.checkIn = alt.check_in; this.checkOut = alt.check_out; } return this.search(); },
+    summary() { if (!this.choice) return ''; const c = this.choice;
+      return c.offer.name + ' · ' + (c.slot ? this.day + ' at ' + this.clock(c.slot.slot_start) : this.checkIn + ' → ' + this.checkOut) + ' · ' + this.money(c.offer.total); },
+    book() { return this.run(async () => {
+      const c = this.choice;
+      const body = { offering_id: c.offer.offering_id, party_size: this.party, expected_total: c.offer.total, customer_confirmed: this.confirmed,
+                     customer: { name: this.name, ...(this.email ? { email: this.email } : {}), ...(this.phone ? { phone: this.phone } : {}) },
+                     ...(this.requests ? { special_requests: this.requests } : {}),
+                     ...(c.slot ? { slot_start: c.slot.slot_start } : { check_in: this.checkIn, check_out: this.checkOut }) };
+      this.booking = (await post('/bookings', body)).booking; }); },
+  };
+}
+</script>
+</body>
+</html>
